@@ -115,6 +115,12 @@ export const MED_KINDS = [
   'Other',
 ] as const;
 
+/** Only true analgesics / pain-relief classes default to true. Supplements and Other default to false. */
+export function isPainMedKind(kind?: string): boolean {
+  if (!kind) return true;
+  return kind !== 'Supplement' && kind !== 'Other';
+}
+
 export interface Medication {
   id: string;
   name: string;

@@ -138,11 +138,13 @@ export function subscribeMedications(uid: string, cb: (meds: Medication[]) => vo
 export async function saveMedication(uid: string, med: Omit<Medication, 'id'> & { id?: string }) {
   const id = med.id ?? newId();
   const full: Medication = clean({ ...med, id, createdAt: med.createdAt ?? nowIso(), updatedAt: nowIso() });
+  setSync('syncing');
   setDoc(doc(medsCol(uid), id), full).catch((e) => console.error('[db] saveMedication failed', e));
   return full;
 }
 
 export async function deleteMedication(uid: string, id: string) {
+  setSync('syncing');
   deleteDoc(doc(medsCol(uid), id)).catch((e) => console.error('[db] deleteMedication failed', e));
 }
 

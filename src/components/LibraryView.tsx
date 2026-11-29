@@ -4,7 +4,7 @@ import { useAppData } from '../hooks/useAppData';
 import { useOpenLog } from '../hooks/useLogEditor';
 import { deleteCustomStretch, deleteMedication, saveCustomStretch, saveMedication, saveLog } from '../lib/db';
 import { chime } from '../lib/reminders';
-import { MED_KINDS, type Medication, type Stretch } from '../lib/types';
+import { MED_KINDS, isPainMedKind, type Medication, type Stretch } from '../lib/types';
 import { Chips, Empty, Field, Modal, PageHeader, TextInput, btnGhost, btnPrimary, card, inputCls } from './ui';
 import { StretchVisual, getStretchActiveStep } from './StretchVisual';
 
@@ -72,7 +72,7 @@ function MedicationsTab() {
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
                     {m.kind}
                   </span>
-                  {m.isPainReliever === false && (
+                  {(m.isPainReliever === false || !isPainMedKind(m.kind)) && (
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400">
                       Non-pain med
                     </span>
@@ -102,6 +102,7 @@ function MedicationsTab() {
       )}
 
       <MedEditorModal
+        key={editing && editing !== 'new' ? editing.id : (editing ?? 'closed')}
         open={editing !== null}
         existing={editing && editing !== 'new' ? editing : undefined}
         onClose={() => setEditing(null)}
@@ -146,14 +147,15 @@ function MedEditorModal({
   useEffect(() => {
     if (!open) return;
     setName(existing?.name ?? '');
-    setKind(existing?.kind ?? MED_KINDS[0]);
+    const k = existing?.kind ?? MED_KINDS[0];
+    setKind(k);
     setStrength(existing?.strength ?? '');
     setUnit(existing?.unit ?? 'mg');
     setTypicalDose(existing?.typicalDose != null ? String(existing.typicalDose) : '');
     setMaxDailyDose(existing?.maxDailyDose != null ? String(existing.maxDailyDose) : '');
     setMinHoursBetween(existing?.minHoursBetween != null ? String(existing.minHoursBetween) : '');
     setScheduleText((existing?.scheduleTimes ?? []).join(', '));
-    setIsPainReliever(existing?.isPainReliever ?? (existing ? existing.kind !== 'Supplement' : true));
+    setIsPainReliever(existing?.isPainReliever !== undefined ? existing.isPainReliever : isPainMedKind(k));
     setActive(existing?.active ?? true);
     setNotes(existing?.notes ?? '');
   }, [open, existing]);
@@ -176,7 +178,7 @@ function MedEditorModal({
       maxDailyDose: maxDailyDose ? Number(maxDailyDose) : null,
       minHoursBetween: minHoursBetween ? Number(minHoursBetween) : null,
       scheduleTimes,
-      isPainReliever,
+      isPainReliever: Boolean(isPainReliever),
       active,
       notes: notes.trim() || undefined,
     });
@@ -196,10 +198,7 @@ function MedEditorModal({
               onChange={(e) => {
                 const newKind = e.target.value;
                 setKind(newKind);
-                // When adding new or if switching kind, intelligently suggest isPainReliever
-                if (!existing) {
-                  setIsPainReliever(newKind !== 'Supplement');
-                }
+                setIsPainReliever(isPainMedKind(newKind));
               }}
               data-testid="med-form-kind"
             >

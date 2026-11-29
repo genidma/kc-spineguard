@@ -18,6 +18,7 @@ import { useAppData } from '../hooks/useAppData';
 import { dayKey, daysAgoIso, fmtDate, fmtTime } from '../lib/time';
 import { summarize } from '../lib/logMeta';
 import type { CognitionData, FallData, MedData, MoodData, PainData, StretchData, WeightData } from '../lib/types';
+import { isPainMedKind } from '../lib/types';
 import { Chips, Empty, PageHeader, SectionTitle, card } from './ui';
 
 type Range = 1 | 2 | 3 | 7 | 30 | 90 | 180;
@@ -94,11 +95,11 @@ export function TrendsView() {
       } else if (l.type === 'med') {
         const medData = l.data as MedData;
         const medDef = medMap.get(medData.medicationId);
-        // Medication counts if not explicitly flagged as non-pain reliever and not a supplement
+        // Current library setting takes precedence; falls back to log data, then kind heuristics
         const isPainReliever =
-          medData.isPainReliever ??
           medDef?.isPainReliever ??
-          (medData.kind !== 'Supplement' && medDef?.kind !== 'Supplement');
+          medData.isPainReliever ??
+          (isPainMedKind(medDef?.kind) && isPainMedKind(medData.kind));
 
         if (isPainReliever) {
           b.medCount += 1;
