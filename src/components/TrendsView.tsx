@@ -646,61 +646,6 @@ export function TrendsView() {
         </div>
       ) : (
         <div className="space-y-6">
-          {hasPainOrMed && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                  Pain vs. medications taken
-                </h3>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shrink-0">
-                  {days <= 3 ? 'Intraday' : 'Daily'}
-                </span>
-              </div>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={painTimeline}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip content={<PainTooltip />} />
-                    <Legend />
-                    <ReferenceLine
-                      yAxisId="pain"
-                      y={settings.painThreshold}
-                      stroke="#dc2626"
-                      strokeDasharray="4 4"
-                      label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
-                    />
-                    <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
-                    <Line
-                      yAxisId="pain"
-                      type="monotone"
-                      dataKey="maxPain"
-                      name={days <= 3 ? 'Pain' : 'Peak pain'}
-                      stroke="#dc2626"
-                      strokeWidth={2.5}
-                      connectNulls
-                      dot={{ r: days <= 3 ? 4 : 3 }}
-                    />
-                    {days > 3 && (
-                      <Line
-                        yAxisId="pain"
-                        type="monotone"
-                        dataKey="avgPain"
-                        name="Avg pain"
-                        stroke="#0051ae"
-                        strokeWidth={2}
-                        connectNulls
-                        dot={false}
-                      />
-                    )}
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-
           {hasPain && (
             <div className={`${card} p-5 space-y-5`}>
               <div>
@@ -808,6 +753,303 @@ export function TrendsView() {
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {hasCognition && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Cognition (1–5)
+                  </h3>
+                  <p className="text-xs text-[#88909f] mt-0.5">
+                    Higher = sharper · Brain fog inverted to Clarity
+                  </p>
+                </div>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 shrink-0">
+                  {days <= 3 ? 'Intraday' : 'Daily avg'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#4f46e5]">Focus</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgFocus ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Clarity</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgClarity ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    (fog {cognitionSummary.avgBrainFog ?? '-'})
+                  </div>
+                </div>
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Memory</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgMemory ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                </div>
+              </div>
+
+              {hasPainMedsInWindow && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#88909f] mr-1">
+                    Med overlay:
+                  </span>
+                  {(
+                    [
+                      { value: 'off', label: 'Off' },
+                      { value: 'pain', label: 'All pain meds' },
+                      ...availableCogMedKinds.map((kind) => ({ value: `kind:${kind}` as MedOverlayFilter, label: kind })),
+                    ] as Array<{ value: MedOverlayFilter; label: string }>
+                  ).map((opt) => {
+                    const active = effectiveCogMedFilter === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setCogMedFilter(opt.value)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                          active
+                            ? 'bg-violet-600 text-white border-violet-600'
+                            : 'bg-white dark:bg-gray-800 text-[#424753] dark:text-gray-300 border-[#e4e8f0] dark:border-gray-600 hover:border-violet-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="h-60">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={cognitionTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="cog" domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} width={28} />
+                    {effectiveCogMedFilter !== 'off' && (
+                      <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                    )}
+                    <Tooltip content={<CognitionTooltip />} />
+                    <Legend />
+                    {effectiveCogMedFilter !== 'off' && (
+                      <Bar
+                        yAxisId="meds"
+                        dataKey="medCount"
+                        name="Med doses"
+                        fill="#a78bfa"
+                        fillOpacity={0.55}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={24}
+                      />
+                    )}
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="focus"
+                      name="Focus"
+                      stroke="#4f46e5"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 4, fill: '#4f46e5' }}
+                    />
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="clarity"
+                      name="Clarity"
+                      stroke="#0284c7"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 3.5, fill: '#0284c7' }}
+                    />
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="memory"
+                      name="Memory"
+                      stroke="#059669"
+                      strokeWidth={2.2}
+                      strokeDasharray="5 3"
+                      connectNulls
+                      dot={{ r: 3.5, fill: '#059669' }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {hasMood && (
+            <div className={`${card} p-5`}>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                  Mood (1–5)
+                </h3>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  {days <= 3 ? 'Intraday' : 'Daily avg'}
+                </span>
+              </div>
+              <div className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={moodTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis
+                      domain={[1, 5]}
+                      ticks={[1, 2, 3, 4, 5]}
+                      tick={{ fontSize: 12 }}
+                      tickFormatter={(val: number) => (MOOD_FACES[val - 1] ? `${MOOD_FACES[val - 1]} ${val}` : String(val))}
+                      width={38}
+                    />
+                    <Tooltip content={<MoodTooltip />} />
+                    <Line
+                      type="monotone"
+                      dataKey="mood"
+                      name="Mood"
+                      stroke="#d97706"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 4, fill: '#d97706' }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="mt-5 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Mood tags
+                  </h4>
+                  <span className="text-xs font-bold text-[#88909f] tabular-nums">
+                    {moodTagSummary.taggedMoodLogs}/{moodTagSummary.totalMoodLogs} tagged
+                  </span>
+                </div>
+
+                {moodTagSummary.tags.length === 0 ? (
+                  <p className="text-xs text-[#88909f]">
+                    No mood tags in this range — add tags when logging mood to see patterns here.
+                  </p>
+                ) : (
+                  <>
+                    <div style={{ height: Math.max(120, moodTagSummary.tags.length * 30 + 24) }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={moodTagSummary.tags}
+                          layout="vertical"
+                          margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                          <YAxis type="category" dataKey="label" width={92} tick={{ fontSize: 11 }} />
+                          <Tooltip content={<MoodTagTooltip />} />
+                          <Bar dataKey="count" name="Entries" radius={[0, 6, 6, 0]} maxBarSize={20}>
+                            {moodTagSummary.tags.map((t) => (
+                              <Cell key={t.tag} fill={t.color} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="space-y-1.5 mt-3">
+                      {moodTagSummary.tags.map((t) => {
+                        const face = MOOD_FACES[Math.min(5, Math.max(1, Math.round(t.avgMood))) - 1] ?? '';
+                        return (
+                          <div
+                            key={t.tag}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                              <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
+                              <span className="text-[#88909f] tabular-nums">
+                                {t.count}× ({t.sharePct}%)
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums">
+                              <span>
+                                Mood {face} {t.avgMood}/5
+                              </span>
+                              <span>Pain {t.avgPain !== null ? `${t.avgPain}/10` : '—'}</span>
+                              <span>Clarity {t.avgClarity !== null ? `${t.avgClarity}/5` : '—'}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-[11px] text-[#88909f] mt-2">
+                      Pain &amp; Clarity show same-day averages on days with each tag.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {hasPainOrMed && (
+            <div className={`${card} p-5`}>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                  Pain vs. medications taken
+                </h3>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shrink-0">
+                  {days <= 3 ? 'Intraday' : 'Daily'}
+                </span>
+              </div>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={painTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip content={<PainTooltip />} />
+                    <Legend />
+                    <ReferenceLine
+                      yAxisId="pain"
+                      y={settings.painThreshold}
+                      stroke="#dc2626"
+                      strokeDasharray="4 4"
+                      label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
+                    />
+                    <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
+                    <Line
+                      yAxisId="pain"
+                      type="monotone"
+                      dataKey="maxPain"
+                      name={days <= 3 ? 'Pain' : 'Peak pain'}
+                      stroke="#dc2626"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: days <= 3 ? 4 : 3 }}
+                    />
+                    {days > 3 && (
+                      <Line
+                        yAxisId="pain"
+                        type="monotone"
+                        dataKey="avgPain"
+                        name="Avg pain"
+                        stroke="#0051ae"
+                        strokeWidth={2}
+                        connectNulls
+                        dot={false}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </div>
           )}
@@ -1303,248 +1545,6 @@ export function TrendsView() {
                     ) : null}
                     <Line type="monotone" dataKey="weight" name={`Weight (${settings.weightUnit})`} stroke="#0051ae" strokeWidth={2.5} connectNulls dot={{ r: 3 }} />
                   </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-
-          {hasMood && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                  Mood (1–5)
-                </h3>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                  {days <= 3 ? 'Intraday' : 'Daily avg'}
-                </span>
-              </div>
-              <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={moodTimeline}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis
-                      domain={[1, 5]}
-                      ticks={[1, 2, 3, 4, 5]}
-                      tick={{ fontSize: 12 }}
-                      tickFormatter={(val: number) => (MOOD_FACES[val - 1] ? `${MOOD_FACES[val - 1]} ${val}` : String(val))}
-                      width={38}
-                    />
-                    <Tooltip content={<MoodTooltip />} />
-                    <Line
-                      type="monotone"
-                      dataKey="mood"
-                      name="Mood"
-                      stroke="#d97706"
-                      strokeWidth={2.5}
-                      connectNulls
-                      dot={{ r: 4, fill: '#d97706' }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div className="mt-5 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                    Mood tags
-                  </h4>
-                  <span className="text-xs font-bold text-[#88909f] tabular-nums">
-                    {moodTagSummary.taggedMoodLogs}/{moodTagSummary.totalMoodLogs} tagged
-                  </span>
-                </div>
-
-                {moodTagSummary.tags.length === 0 ? (
-                  <p className="text-xs text-[#88909f]">
-                    No mood tags in this range — add tags when logging mood to see patterns here.
-                  </p>
-                ) : (
-                  <>
-                    <div style={{ height: Math.max(120, moodTagSummary.tags.length * 30 + 24) }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={moodTagSummary.tags}
-                          layout="vertical"
-                          margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
-                          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                          <YAxis type="category" dataKey="label" width={92} tick={{ fontSize: 11 }} />
-                          <Tooltip content={<MoodTagTooltip />} />
-                          <Bar dataKey="count" name="Entries" radius={[0, 6, 6, 0]} maxBarSize={20}>
-                            {moodTagSummary.tags.map((t) => (
-                              <Cell key={t.tag} fill={t.color} />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                    <div className="space-y-1.5 mt-3">
-                      {moodTagSummary.tags.map((t) => {
-                        const face = MOOD_FACES[Math.min(5, Math.max(1, Math.round(t.avgMood))) - 1] ?? '';
-                        return (
-                          <div
-                            key={t.tag}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60 text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
-                              <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
-                              <span className="text-[#88909f] tabular-nums">
-                                {t.count}× ({t.sharePct}%)
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums">
-                              <span>
-                                Mood {face} {t.avgMood}/5
-                              </span>
-                              <span>Pain {t.avgPain !== null ? `${t.avgPain}/10` : '—'}</span>
-                              <span>Clarity {t.avgClarity !== null ? `${t.avgClarity}/5` : '—'}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <p className="text-[11px] text-[#88909f] mt-2">
-                      Pain &amp; Clarity show same-day averages on days with each tag.
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {hasCognition && (
-            <div className={`${card} p-5 space-y-4`}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                    Cognition (1–5)
-                  </h3>
-                  <p className="text-xs text-[#88909f] mt-0.5">
-                    Higher = sharper · Brain fog inverted to Clarity
-                  </p>
-                </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 shrink-0">
-                  {days <= 3 ? 'Intraday' : 'Daily avg'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 p-2.5 text-center">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#4f46e5]">Focus</div>
-                  <div className="text-lg font-black tabular-nums mt-0.5">
-                    {cognitionSummary.avgFocus ?? '-'}
-                    <span className="text-xs font-bold text-[#88909f]">/5</span>
-                  </div>
-                </div>
-                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Clarity</div>
-                  <div className="text-lg font-black tabular-nums mt-0.5">
-                    {cognitionSummary.avgClarity ?? '-'}
-                    <span className="text-xs font-bold text-[#88909f]">/5</span>
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#88909f]">
-                    (fog {cognitionSummary.avgBrainFog ?? '-'})
-                  </div>
-                </div>
-                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Memory</div>
-                  <div className="text-lg font-black tabular-nums mt-0.5">
-                    {cognitionSummary.avgMemory ?? '-'}
-                    <span className="text-xs font-bold text-[#88909f]">/5</span>
-                  </div>
-                </div>
-              </div>
-
-              {hasPainMedsInWindow && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#88909f] mr-1">
-                    Med overlay:
-                  </span>
-                  {(
-                    [
-                      { value: 'off', label: 'Off' },
-                      { value: 'pain', label: 'All pain meds' },
-                      ...availableCogMedKinds.map((kind) => ({ value: `kind:${kind}` as MedOverlayFilter, label: kind })),
-                    ] as Array<{ value: MedOverlayFilter; label: string }>
-                  ).map((opt) => {
-                    const active = effectiveCogMedFilter === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setCogMedFilter(opt.value)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
-                          active
-                            ? 'bg-violet-600 text-white border-violet-600'
-                            : 'bg-white dark:bg-gray-800 text-[#424753] dark:text-gray-300 border-[#e4e8f0] dark:border-gray-600 hover:border-violet-400'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="h-60">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={cognitionTimeline}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="cog" domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} width={28} />
-                    {effectiveCogMedFilter !== 'off' && (
-                      <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
-                    )}
-                    <Tooltip content={<CognitionTooltip />} />
-                    <Legend />
-                    {effectiveCogMedFilter !== 'off' && (
-                      <Bar
-                        yAxisId="meds"
-                        dataKey="medCount"
-                        name="Med doses"
-                        fill="#a78bfa"
-                        fillOpacity={0.55}
-                        radius={[4, 4, 0, 0]}
-                        maxBarSize={24}
-                      />
-                    )}
-                    <Line
-                      yAxisId="cog"
-                      type="monotone"
-                      dataKey="focus"
-                      name="Focus"
-                      stroke="#4f46e5"
-                      strokeWidth={2.5}
-                      connectNulls
-                      dot={{ r: 4, fill: '#4f46e5' }}
-                    />
-                    <Line
-                      yAxisId="cog"
-                      type="monotone"
-                      dataKey="clarity"
-                      name="Clarity"
-                      stroke="#0284c7"
-                      strokeWidth={2.5}
-                      connectNulls
-                      dot={{ r: 3.5, fill: '#0284c7' }}
-                    />
-                    <Line
-                      yAxisId="cog"
-                      type="monotone"
-                      dataKey="memory"
-                      name="Memory"
-                      stroke="#059669"
-                      strokeWidth={2.2}
-                      strokeDasharray="5 3"
-                      connectNulls
-                      dot={{ r: 3.5, fill: '#059669' }}
-                    />
-                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
             </div>
