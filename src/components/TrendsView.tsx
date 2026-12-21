@@ -646,113 +646,57 @@ export function TrendsView() {
         </div>
       ) : (
         <div className="space-y-6">
-          {hasPain && (
-            <div className={`${card} p-5 space-y-5`}>
-              <div>
+          {hasPainOrMed && (
+            <div className={`${card} p-5`}>
+              <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                  Pain patterns &amp; body map
+                  Pain vs. medications taken
                 </h3>
-                <p className="text-xs text-[#88909f] mt-0.5">
-                  Where pain has appeared, intensity over time (0–10 NRS), type, qualities &amp; triggers
-                </p>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shrink-0">
+                  {days <= 3 ? 'Intraday' : 'Daily'}
+                </span>
               </div>
-
-              {painBreakdowns.byLocation.length > 0 ? (
-                <PainBodyHeatmap breakdowns={painBreakdowns} timeline={painLocationTimeline} />
-              ) : (
-                <p className="text-xs text-[#88909f] bg-[#f0f4fc]/60 dark:bg-gray-800/50 rounded-xl p-3">
-                  No body-map locations logged in this range — tap left/right regions when logging pain to visualize movement over time.
-                </p>
-              )}
-
-              {painBreakdowns.byType.length > 0 && (
-                <div className="pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2.5">
-                    Pain type
-                  </h4>
-                  <div className="flex flex-wrap gap-2">
-                    {painBreakdowns.byType.map((t) => (
-                      <div
-                        key={t.type}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/70 dark:border-gray-700/70 text-xs"
-                      >
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
-                        <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
-                        <span className="text-[#88909f] tabular-nums">
-                          {t.count}× ({t.sharePct}%) · avg {t.avgIntensity}/10
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                      Qualities
-                    </h4>
-                    <span className="text-[11px] font-bold text-[#88909f] tabular-nums">
-                      {painBreakdowns.taggedQualitiesCount}/{painBreakdowns.totalPainLogs} logged
-                    </span>
-                  </div>
-                  {painBreakdowns.byQuality.length === 0 ? (
-                    <p className="text-xs text-[#88909f]">No pain qualities tagged yet.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {painBreakdowns.byQuality.map((q) => (
-                        <div key={q.value} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-slate-800 dark:text-slate-200">{q.label}</span>
-                            <span className="text-[11px] text-[#88909f] tabular-nums">
-                              {q.count}× · avg {q.avgIntensity}/10
-                            </span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-[#f0f4fc] dark:bg-gray-700 overflow-hidden">
-                            <div
-                              className="h-full rounded-full"
-                              style={{ width: `${Math.max(8, q.sharePct)}%`, backgroundColor: painColor(q.avgIntensity) }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                      Triggers
-                    </h4>
-                    <span className="text-[11px] font-bold text-[#88909f] tabular-nums">
-                      {painBreakdowns.taggedTriggersCount}/{painBreakdowns.totalPainLogs} logged
-                    </span>
-                  </div>
-                  {painBreakdowns.byTrigger.length === 0 ? (
-                    <p className="text-xs text-[#88909f]">No triggers tagged yet.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {painBreakdowns.byTrigger.map((t) => (
-                        <div key={t.value} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
-                            <span className="text-[11px] text-[#88909f] tabular-nums">
-                              {t.count}× · avg {t.avgIntensity}/10
-                            </span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-[#f0f4fc] dark:bg-gray-700 overflow-hidden">
-                            <div
-                              className="h-full rounded-full"
-                              style={{ width: `${Math.max(8, t.sharePct)}%`, backgroundColor: painColor(t.avgIntensity) }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={painTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip content={<PainTooltip />} />
+                    <Legend />
+                    <ReferenceLine
+                      yAxisId="pain"
+                      y={settings.painThreshold}
+                      stroke="#dc2626"
+                      strokeDasharray="4 4"
+                      label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
+                    />
+                    <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
+                    <Line
+                      yAxisId="pain"
+                      type="monotone"
+                      dataKey="maxPain"
+                      name={days <= 3 ? 'Pain' : 'Peak pain'}
+                      stroke="#dc2626"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: days <= 3 ? 4 : 3 }}
+                    />
+                    {days > 3 && (
+                      <Line
+                        yAxisId="pain"
+                        type="monotone"
+                        dataKey="avgPain"
+                        name="Avg pain"
+                        stroke="#0051ae"
+                        strokeWidth={2}
+                        connectNulls
+                        dot={false}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </div>
           )}
@@ -999,57 +943,140 @@ export function TrendsView() {
             </div>
           )}
 
-          {hasPainOrMed && (
+          {hasWeight && (
             <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                  Pain vs. medications taken
-                </h3>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shrink-0">
-                  {days <= 3 ? 'Intraday' : 'Daily'}
-                </span>
-              </div>
-              <div className="h-64">
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-3">
+                Weight ({settings.weightUnit})
+              </h3>
+              <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={painTimeline}>
+                  <LineChart data={weightTimeline}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip content={<PainTooltip />} />
-                    <Legend />
-                    <ReferenceLine
-                      yAxisId="pain"
-                      y={settings.painThreshold}
-                      stroke="#dc2626"
-                      strokeDasharray="4 4"
-                      label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
-                    />
-                    <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
-                    <Line
-                      yAxisId="pain"
-                      type="monotone"
-                      dataKey="maxPain"
-                      name={days <= 3 ? 'Pain' : 'Peak pain'}
-                      stroke="#dc2626"
-                      strokeWidth={2.5}
-                      connectNulls
-                      dot={{ r: days <= 3 ? 4 : 3 }}
-                    />
-                    {days > 3 && (
-                      <Line
-                        yAxisId="pain"
-                        type="monotone"
-                        dataKey="avgPain"
-                        name="Avg pain"
-                        stroke="#0051ae"
-                        strokeWidth={2}
-                        connectNulls
-                        dot={false}
+                    <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    {settings.goals.targetWeight ? (
+                      <ReferenceLine
+                        y={settings.goals.targetWeight}
+                        stroke="#059669"
+                        strokeDasharray="4 4"
+                        label={{ value: `Goal (${settings.goals.targetWeight})`, position: 'insideTopRight', fontSize: 10, fill: '#059669' }}
                       />
-                    )}
-                  </ComposedChart>
+                    ) : null}
+                    <Line type="monotone" dataKey="weight" name={`Weight (${settings.weightUnit})`} stroke="#0051ae" strokeWidth={2.5} connectNulls dot={{ r: 3 }} />
+                  </LineChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {hasPain && (
+            <div className={`${card} p-5 space-y-5`}>
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                  Pain patterns &amp; body map
+                </h3>
+                <p className="text-xs text-[#88909f] mt-0.5">
+                  Where pain has appeared, intensity over time (0–10 NRS), type, qualities &amp; triggers
+                </p>
+              </div>
+
+              {painBreakdowns.byLocation.length > 0 ? (
+                <PainBodyHeatmap breakdowns={painBreakdowns} timeline={painLocationTimeline} />
+              ) : (
+                <p className="text-xs text-[#88909f] bg-[#f0f4fc]/60 dark:bg-gray-800/50 rounded-xl p-3">
+                  No body-map locations logged in this range — tap left/right regions when logging pain to visualize movement over time.
+                </p>
+              )}
+
+              {painBreakdowns.byType.length > 0 && (
+                <div className="pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2.5">
+                    Pain type
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {painBreakdowns.byType.map((t) => (
+                      <div
+                        key={t.type}
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/70 dark:border-gray-700/70 text-xs"
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                        <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
+                        <span className="text-[#88909f] tabular-nums">
+                          {t.count}× ({t.sharePct}%) · avg {t.avgIntensity}/10
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                      Qualities
+                    </h4>
+                    <span className="text-[11px] font-bold text-[#88909f] tabular-nums">
+                      {painBreakdowns.taggedQualitiesCount}/{painBreakdowns.totalPainLogs} logged
+                    </span>
+                  </div>
+                  {painBreakdowns.byQuality.length === 0 ? (
+                    <p className="text-xs text-[#88909f]">No pain qualities tagged yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {painBreakdowns.byQuality.map((q) => (
+                        <div key={q.value} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">{q.label}</span>
+                            <span className="text-[11px] text-[#88909f] tabular-nums">
+                              {q.count}× · avg {q.avgIntensity}/10
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-[#f0f4fc] dark:bg-gray-700 overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${Math.max(8, q.sharePct)}%`, backgroundColor: painColor(q.avgIntensity) }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                      Triggers
+                    </h4>
+                    <span className="text-[11px] font-bold text-[#88909f] tabular-nums">
+                      {painBreakdowns.taggedTriggersCount}/{painBreakdowns.totalPainLogs} logged
+                    </span>
+                  </div>
+                  {painBreakdowns.byTrigger.length === 0 ? (
+                    <p className="text-xs text-[#88909f]">No triggers tagged yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {painBreakdowns.byTrigger.map((t) => (
+                        <div key={t.value} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
+                            <span className="text-[11px] text-[#88909f] tabular-nums">
+                              {t.count}× · avg {t.avgIntensity}/10
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-[#f0f4fc] dark:bg-gray-700 overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${Math.max(8, t.sharePct)}%`, backgroundColor: painColor(t.avgIntensity) }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1520,33 +1547,6 @@ export function TrendsView() {
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {hasWeight && (
-            <div className={`${card} p-5`}>
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-3">
-                Weight ({settings.weightUnit})
-              </h3>
-              <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={weightTimeline}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    {settings.goals.targetWeight ? (
-                      <ReferenceLine
-                        y={settings.goals.targetWeight}
-                        stroke="#059669"
-                        strokeDasharray="4 4"
-                        label={{ value: `Goal (${settings.goals.targetWeight})`, position: 'insideTopRight', fontSize: 10, fill: '#059669' }}
-                      />
-                    ) : null}
-                    <Line type="monotone" dataKey="weight" name={`Weight (${settings.weightUnit})`} stroke="#0051ae" strokeWidth={2.5} connectNulls dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
             </div>
           )}
 
