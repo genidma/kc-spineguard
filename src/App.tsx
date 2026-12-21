@@ -93,7 +93,10 @@ export default function App() {
         uid={user.uid}
         secret={mfaSecret}
         backupCodes={mfaBackupCodes}
-        onVerified={() => setMfaVerified(true)}
+        onVerified={(remaining) => {
+          if (remaining) setMfaBackupCodes(remaining);
+          setMfaVerified(true);
+        }}
         onCancel={logout}
       />
     );
@@ -365,13 +368,14 @@ function MfaGate({
   uid: string;
   secret: string;
   backupCodes: string[];
-  onVerified: () => void;
+  onVerified: (remainingBackupCodes?: string[]) => void;
   onCancel: () => void;
 }) {
   const [useBackup, setUseBackup] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [backupAccepted, setBackupAccepted] = useState<{ remaining: string[] } | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -379,14 +383,12 @@ function MfaGate({
     setBusy(true);
     try {
       if (useBackup) {
-        const { hashBackupCode } = await import('./lib/totp');
-        const h = await hashBackupCode(code);
-        const idx = backupCodes.indexOf(h);
-        if (idx === -1) return setError('Invalid backup code.');
-        const remaining = backupCodes.filter((_, i) => i !== idx);
-        await updateUserProfileMfa(uid, false, undefined, remaining);
+        const { redeemBackupCode } = await import('./lib/mfa');
+        const res = await redeemBackupCode(code, backupCodes);
+        if (!res.ok) return setError('Invalid backup code.');
+        await updateUserProfileMfa(uid, res.mfaEnabled, undefined, res.remainingHashes);
         localStorage.setItem(`mfa_verified_${uid}`, 'true');
-        onVerified();
+        setBackupAccepted({ remaining: res.remainingHashes });
       } else {
         const { verifyTOTP } = await import('./lib/totp');
         const ok = await verifyTOTP(code, secret);
@@ -394,10 +396,53 @@ function MfaGate({
         localStorage.setItem(`mfa_verified_${uid}`, 'true');
         onVerified();
       }
+    } catch {
+      setError('Could not verify right now. Please try again.');
     } finally {
       setBusy(false);
     }
   };
+
+  if (backupAccepted !== null) {
+    const remainingCount = backupAccepted.remaining.length;
+    const isLow = remainingCount <= 2;
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className={`${card} w-full max-w-md p-8 text-center space-y-4`}>
+          <ShieldCheck className="w-12 h-12 text-emerald-600 mx-auto" />
+          <h2 className="text-xl font-black">Backup code accepted</h2>
+          <p className="text-sm text-[#424753] dark:text-gray-300">
+            MFA remains enabled on your account.
+          </p>
+          <div
+            className={`rounded-2xl p-3 text-sm font-bold border ${
+              remainingCount === 0
+                ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800'
+                : isLow
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-[#f0f4fc] text-[#0051ae] border-[#e4e8f0] dark:bg-gray-800 dark:text-[#58a6ff] dark:border-gray-700'
+            }`}
+          >
+            <div>
+              {remainingCount} backup {remainingCount === 1 ? 'code' : 'codes'} remaining
+            </div>
+            {remainingCount === 0 && (
+              <p className="text-xs font-semibold mt-1">
+                No backup codes left — disable and re-enable MFA in Profile to generate a new set.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onVerified(backupAccepted.remaining)}
+            className={btnPrimary + ' w-full'}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4">

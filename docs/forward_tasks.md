@@ -11,9 +11,9 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:24 EST / 2026-12-21 12:24 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:38 EST / 2026-12-21 12:38 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
-+ ║  │ Branch Context: main-dev / main synced                               │  ║
++ ║  │ Branch Context: main-dev ahead (#55 MFA fix)                         │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
 + ║  └──────────────────────────────────────────────────────────────────────┘  ║
 + ╚════════════════════════════════════════════════════════════════════════════╝
@@ -35,6 +35,7 @@
 | :---: | :--- | :--- | :--- | :--- |
 | <span style="color:#0051ae;font-weight:bold;">📌 🎯 (Active)</span> | **<span style="color:#0051ae;">#16 (Highest)</span>** | **Investigate medication max 24h capacity limits & unit scale validation** | 🟢 **Ready to Implement** | `LibraryView.tsx`, `LogEditor.tsx`, `meds.ts` |
 | ✅ | **#14 (Completed)** | IP Security Log (Blaze + $1 spend cap) & MFA QR code parity | ✅ **CLOSED (2026-12-20 23:19 EST)** | `ProfileView.tsx`, `functions/index.js` (`v1.2.0`) |
+| 🐛 | **[#55](https://github.com/genidma/kc-spineguard/issues/55) (Child of `#14`)** | Keep MFA enabled on backup-code login, warn remaining count, allow backup-code disable | 🟡 Staged on `main-dev` (awaiting promote to `main` & testing) | `App.tsx`, `ProfileView.tsx`, `mfa.ts`, `totp.ts` |
 | ✅ | **#23 (Completed)** | Automate Cloud Functions deployment via GitHub Actions | ✅ **CLOSED (2026-12-20 22:58 EST)** | `.github/workflows/firebase-hosting-merge.yml` (`v1.2.0`) |
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |

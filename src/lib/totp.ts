@@ -32,7 +32,7 @@ export function base32Decode(str: string): Uint8Array {
  */
 export function generateSecret(length = 16): string {
   const randomValues = new Uint8Array(length);
-  window.crypto.getRandomValues(randomValues);
+  globalThis.crypto.getRandomValues(randomValues);
   let secret = '';
   for (let i = 0; i < length; i++) {
     secret += ALPHABET[randomValues[i] % 32];
@@ -53,7 +53,7 @@ export async function generateTOTP(secret: string, time = Date.now(), step = 30)
   counterView.setUint32(0, 0);
   counterView.setUint32(4, counter);
   
-  const cryptoKey = await window.crypto.subtle.importKey(
+  const cryptoKey = await globalThis.crypto.subtle.importKey(
     'raw',
     keyBytes,
     { name: 'HMAC', hash: 'SHA-1' },
@@ -61,7 +61,7 @@ export async function generateTOTP(secret: string, time = Date.now(), step = 30)
     ['sign']
   );
   
-  const signature = await window.crypto.subtle.sign(
+  const signature = await globalThis.crypto.subtle.sign(
     'HMAC',
     cryptoKey,
     counterBuffer
@@ -99,7 +99,7 @@ export async function verifyTOTP(token: string, secret: string, windowSteps = 2)
 export async function hashBackupCode(code: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(code.trim().toUpperCase());
-  const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -112,7 +112,7 @@ export function generateBackupCodes(count = 8, length = 8): string[] {
   const codes: string[] = [];
   for (let c = 0; c < count; c++) {
     const randomValues = new Uint8Array(length);
-    window.crypto.getRandomValues(randomValues);
+    globalThis.crypto.getRandomValues(randomValues);
     let code = '';
     for (let i = 0; i < length; i++) {
       code += chars[randomValues[i] % chars.length];
