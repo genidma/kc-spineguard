@@ -11,7 +11,7 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-20 23:28 EST / 2026-12-21 04:28 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 03:12 EST / 2026-12-21 08:12 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
 + ║  │ Branch Context: main-dev / main synced                               │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
@@ -44,13 +44,18 @@
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
 | 🔏 | **Commit Verification** | Configure SSH commit signing for verified badges (Key title in notes) | ✅ **COMPLETED (2026-11-14 17:18 EST)** | Cloud git config / GitHub keys (`1decf1b`) |
-| 🥇 | **#7 (High)** | Redesign cognition tracker & trends (memory metric & brain fog scale) | 🟢 Ready | LogEditor, TrendsView (relates to #5) |
+| 🥇 | **#7 (High)** | Redesign cognition tracker & trends (memory metric & brain fog scale; incl. med-to-cognition overlay) | 🟢 Ready | LogEditor, TrendsView (relates to #5) |
 | 🌐 | **Personal Repo Showcase** | Showcase `kc-spineguard` with Today Dashboard & Asian Squat screenshots ([genidma/genidma#4](https://github.com/genidma/genidma/issues/4)) | ✅ **COMPLETED (2026-11-14 17:06 EST)** | `genidma/genidma` profile README (`fd095b6`) |
 | 🥈 | **#13 (Completed)** | Add exercise ball as an ergonomic aid under Log Posture | ✅ **COMPLETED (2026-11-14 18:53 EST)** | PR #17 merged (`3adf624`) |
 | 🥉 | **#2 (High)** | Track logged weight against height & gender ratio (BMI / IBW) | 🟡 Backlog | Profile, Weight Log & Trends View |
 | 4️⃣ | **#9 (High)** | 3D anatomical body map with pinpoint pain & clinical agent supervision | 💡 Queued | Profile 3D Body Map, Multi-Agent Engine |
 | 5️⃣ | **#3 (Medium)** | Multi-factor authentication (MFA) server-side enforcement (Identity Platform token lock) | 🟡 Backlog | Firebase Identity Platform / Functions |
 | 6️⃣ | **#10 (Completed)** | Trends: Stretch (adaptive time grouping + Daily Stretches breakdown) | 🟢 Closed Candidate | TrendsView (`src/components/TrendsView.tsx`) |
+| 💡 | **[#33](https://github.com/genidma/kc-spineguard/issues/33)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | 💡 Queued | `TrendsView.tsx` |
+| 💡 | **[#34](https://github.com/genidma/kc-spineguard/issues/34)** | Pain breakdown, intraday `1d`–`3d` & visual pain-over-time | 💡 Queued | `TrendsView.tsx` (relates to `#9`) |
+| 💡 | **[#35](https://github.com/genidma/kc-spineguard/issues/35)** | Mood `tags` breakdown & correlation | 💡 Queued | `TrendsView.tsx` (relates to `#5`, `#7`) |
+| 💡 | **[#36](https://github.com/genidma/kc-spineguard/issues/36)** | Stretch Trends follow-up (`painBefore`/`painAfter` delta, multi-day) | 💡 Queued | `TrendsView.tsx` (follow-up to `#10`) |
+| ⏸️ | **[#21](https://github.com/genidma/kc-spineguard/issues/21)** | Posture data not coming up in Trends | ⏸️ Parked / Later | `TrendsView.tsx` (empty body parked) |
 | 7️⃣ | **#5 (Under Review)** | Mood & cognition intraday points & 1–5 emoji labels | 🟡 Under Review | Closed candidate pending user testing |
 | 8️⃣ | **#6 (Completed) & #8 (Review)** | Deep flat-foot squat & auto-log completed; sequential 90° motion review | ✅ **#6 CLOSED** / 🟢 **#8 Ready** | `src/components/StretchVisual.tsx`, Library |
 | 9️⃣ | **#1 (Linked to #14)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | ⏸️ On Hold | Cloud Functions (`logUserIP`) on Blaze |
