@@ -12,24 +12,100 @@ import {
   ReferenceLine,
   CartesianGrid,
   Legend,
+  Cell,
 } from 'recharts';
 import { TrendingUp, TriangleAlert } from 'lucide-react';
 import { useAppData } from '../hooks/useAppData';
 import { dayKey, daysAgoIso, fmtDate, fmtTime } from '../lib/time';
-import { summarize } from '../lib/logMeta';
+import { MOOD_FACES, summarize } from '../lib/logMeta';
 import type { FallData, MedData, MoodData, PainData, StretchData, WeightData } from '../lib/types';
 import {
   buildCognitionTimeline,
-  buildMoodTimeline,
   getAvailableMedOverlayKinds,
   isPainRelieverMed,
   summarizeCognitionWindow,
   type CognitionPoint,
   type MedOverlayFilter,
 } from '../lib/cognition';
+import {
+  buildMoodTagStats,
+  buildMoodTimeline,
+  type MoodPoint,
+  type MoodTagStat,
+} from '../lib/mood';
 import { Chips, Empty, PageHeader, SectionTitle, card } from './ui';
 
 type Range = 1 | 2 | 3 | 7 | 30 | 90 | 180;
+
+function MoodTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: MoodPoint }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]?.payload;
+  if (!p || p.mood === null) return null;
+  const face = MOOD_FACES[Math.min(5, Math.max(1, Math.round(p.mood))) - 1] ?? '';
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{label}</div>
+      <div className="flex items-center justify-between gap-4 font-bold text-[#d97706]">
+        <span>Mood</span>
+        <span className="tabular-nums">
+          {face} {p.mood}/5
+        </span>
+      </div>
+      {p.tags.length > 0 && (
+        <div className="text-[11px] text-[#424753] dark:text-gray-300 max-w-[200px]">
+          <span className="font-bold">Tags:</span> {p.tags.join(', ')}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MoodTagTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: MoodTagStat }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const t = payload[0]?.payload;
+  if (!t) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{t.label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Logged</span>
+        <span className="tabular-nums font-bold">
+          {t.count}× ({t.sharePct}%)
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Avg mood</span>
+        <span className="tabular-nums font-bold">{t.avgMood}/5</span>
+      </div>
+      {t.avgPain !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Same-day pain</span>
+          <span className="tabular-nums font-bold">{t.avgPain}/10</span>
+        </div>
+      )}
+      {t.avgClarity !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Same-day clarity</span>
+          <span className="tabular-nums font-bold">{t.avgClarity}/5</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CognitionTooltip({
   active,
@@ -209,6 +285,7 @@ export function TrendsView() {
   }, [cogMedFilter, hasPainMedsInWindow, availableCogMedKinds]);
   const dayKeys = useMemo(() => daily.map((d) => d.day), [daily]);
   const moodTimeline = useMemo(() => buildMoodTimeline(windowLogs, daily, days), [windowLogs, daily, days]);
+  const moodTagSummary = useMemo(() => buildMoodTagStats(windowLogs), [windowLogs]);
   const cognitionTimeline = useMemo(
     () => buildCognitionTimeline(windowLogs, dayKeys, days, meds, effectiveCogMedFilter),
     [windowLogs, dayKeys, days, meds, effectiveCogMedFilter],
@@ -552,13 +629,10 @@ export function TrendsView() {
                       domain={[1, 5]}
                       ticks={[1, 2, 3, 4, 5]}
                       tick={{ fontSize: 12 }}
-                      tickFormatter={(val: number) => {
-                        const faces = ['😞', '🙁', '😐', '🙂', '😄'];
-                        return faces[val - 1] ? `${faces[val - 1]} ${val}` : String(val);
-                      }}
+                      tickFormatter={(val: number) => (MOOD_FACES[val - 1] ? `${MOOD_FACES[val - 1]} ${val}` : String(val))}
                       width={38}
                     />
-                    <Tooltip />
+                    <Tooltip content={<MoodTooltip />} />
                     <Line
                       type="monotone"
                       dataKey="mood"
@@ -570,6 +644,76 @@ export function TrendsView() {
                     />
                   </LineChart>
                 </ResponsiveContainer>
+              </div>
+
+              <div className="mt-5 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Mood tags
+                  </h4>
+                  <span className="text-xs font-bold text-[#88909f] tabular-nums">
+                    {moodTagSummary.taggedMoodLogs}/{moodTagSummary.totalMoodLogs} tagged
+                  </span>
+                </div>
+
+                {moodTagSummary.tags.length === 0 ? (
+                  <p className="text-xs text-[#88909f]">
+                    No mood tags in this range — add tags when logging mood to see patterns here.
+                  </p>
+                ) : (
+                  <>
+                    <div style={{ height: Math.max(120, moodTagSummary.tags.length * 30 + 24) }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={moodTagSummary.tags}
+                          layout="vertical"
+                          margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                          <YAxis type="category" dataKey="label" width={92} tick={{ fontSize: 11 }} />
+                          <Tooltip content={<MoodTagTooltip />} />
+                          <Bar dataKey="count" name="Entries" radius={[0, 6, 6, 0]} maxBarSize={20}>
+                            {moodTagSummary.tags.map((t) => (
+                              <Cell key={t.tag} fill={t.color} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="space-y-1.5 mt-3">
+                      {moodTagSummary.tags.map((t) => {
+                        const face = MOOD_FACES[Math.min(5, Math.max(1, Math.round(t.avgMood))) - 1] ?? '';
+                        return (
+                          <div
+                            key={t.tag}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                              <span className="font-bold text-slate-800 dark:text-slate-200">{t.label}</span>
+                              <span className="text-[#88909f] tabular-nums">
+                                {t.count}× ({t.sharePct}%)
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums">
+                              <span>
+                                Mood {face} {t.avgMood}/5
+                              </span>
+                              <span>Pain {t.avgPain !== null ? `${t.avgPain}/10` : '—'}</span>
+                              <span>Clarity {t.avgClarity !== null ? `${t.avgClarity}/5` : '—'}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-[11px] text-[#88909f] mt-2">
+                      Pain &amp; Clarity show same-day averages on days with each tag.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           )}

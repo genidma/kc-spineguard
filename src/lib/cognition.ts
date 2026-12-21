@@ -1,12 +1,8 @@
 import { dayKey } from './time';
-import { isPainMedKind, type AnyLog, type CognitionData, type MedData, type Medication, type MoodData } from './types';
+import { isPainMedKind, type AnyLog, type CognitionData, type MedData, type Medication } from './types';
+export { buildMoodTimeline, type MoodPoint } from './mood';
 
 export type MedOverlayFilter = 'off' | 'pain' | `kind:${string}`;
-
-export interface MoodPoint {
-  label: string;
-  mood: number | null;
-}
 
 export interface CognitionPoint {
   label: string;
@@ -93,25 +89,6 @@ function formatIntradayLabel(at: string, days: number): string {
   const dt = new Date(at);
   const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return days === 1 ? timeStr : `${dt.getMonth() + 1}/${dt.getDate()} ${timeStr}`;
-}
-
-export function buildMoodTimeline(
-  windowLogs: AnyLog[],
-  daily: Array<{ label: string; mood: number | null }>,
-  days: number,
-): MoodPoint[] {
-  if (days > 3) return daily.map((d) => ({ label: d.label, mood: d.mood }));
-  const items = windowLogs
-    .filter((l) => l.type === 'mood')
-    .slice()
-    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-
-  if (items.length === 0) return daily.map((d) => ({ label: d.label, mood: d.mood }));
-
-  return items.map((l) => ({
-    label: formatIntradayLabel(l.at, days),
-    mood: (l.data as MoodData).score,
-  }));
 }
 
 interface CogBucket {

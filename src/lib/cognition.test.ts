@@ -202,7 +202,7 @@ describe('buildMoodTimeline', () => {
     expect(intraday.map((p) => p.mood)).toEqual([2, 4]);
 
     const macro = buildMoodTimeline(logs, daily, 7);
-    expect(macro).toEqual([{ label: '12-20', mood: 3 }]);
+    expect(macro).toEqual([{ label: '12-20', mood: 3, tags: [] }]);
   });
 });
 
