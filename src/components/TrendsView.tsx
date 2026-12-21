@@ -28,8 +28,12 @@ import {
   type MedOverlayFilter,
 } from '../lib/cognition';
 import {
+  MOOD_TAG_LEGEND,
+  buildMoodCascadeDots,
   buildMoodTagStats,
   buildMoodTimeline,
+  getMoodTagColor,
+  getMoodTagLabel,
   type MoodPoint,
   type MoodTagStat,
 } from '../lib/mood';
@@ -214,11 +218,62 @@ function MoodTooltip({
         </span>
       </div>
       {p.tags.length > 0 && (
-        <div className="text-[11px] text-[#424753] dark:text-gray-300 max-w-[200px]">
-          <span className="font-bold">Tags:</span> {p.tags.join(', ')}
+        <div className="flex flex-wrap gap-1 pt-0.5 max-w-[220px]">
+          {p.tags.map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#f0f4fc] dark:bg-gray-700/70 text-[10px] font-semibold text-[#424753] dark:text-gray-200"
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: getMoodTagColor(tag) }}
+              />
+              {getMoodTagLabel(tag)}
+            </span>
+          ))}
         </div>
       )}
     </div>
+  );
+}
+
+function MoodLineDot(props: { cx?: number; cy?: number; index?: number; payload?: MoodPoint }) {
+  const { cx, cy, index, payload } = props;
+  if (typeof cx !== 'number' || typeof cy !== 'number' || !payload || payload.mood === null) {
+    return null;
+  }
+  const { dots, overflowCount } = buildMoodCascadeDots(payload.tags, 4);
+  const dir = payload.mood <= 1.5 ? -1 : 1;
+  const lastY = cy + dir * (9.5 + Math.max(0, dots.length - 1) * 6.5);
+  return (
+    <g key={`mood-dot-${index ?? payload.label}`}>
+      <circle cx={cx} cy={cy} r={4.5} fill="#d97706" stroke="#ffffff" strokeWidth={1.25} />
+      {dots.map((d) => (
+        <circle
+          key={d.tag}
+          cx={cx}
+          cy={cy + dir * (9.5 + d.offsetIndex * 6.5)}
+          r={2.3}
+          fill={d.color}
+          fillOpacity={0.92}
+        >
+          <title>{d.label}</title>
+        </circle>
+      ))}
+      {overflowCount > 0 && (
+        <text
+          x={cx}
+          y={lastY + dir * 8}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={8}
+          fontWeight={700}
+          fill="#88909f"
+        >
+          +{overflowCount}
+        </text>
+      )}
+    </g>
   );
 }
 
@@ -845,9 +900,9 @@ export function TrendsView() {
                   {days <= 3 ? 'Intraday' : 'Daily avg'}
                 </span>
               </div>
-              <div className="h-52">
+              <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={moodTimeline}>
+                  <LineChart data={moodTimeline} margin={{ top: 10, right: 12, bottom: 8, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                     <YAxis
@@ -865,11 +920,31 @@ export function TrendsView() {
                       stroke="#d97706"
                       strokeWidth={2.5}
                       connectNulls
-                      dot={{ r: 4, fill: '#d97706' }}
+                      dot={MoodLineDot}
+                      activeDot={{ r: 5.5, fill: '#d97706', stroke: '#ffffff', strokeWidth: 1.5 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
+
+              {moodTagSummary.tags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-[#88909f]">
+                  {MOOD_TAG_LEGEND.map((item) => (
+                    <span
+                      key={item.tone}
+                      title={item.sample}
+                      className="inline-flex items-center gap-1.5 font-semibold text-[#424753] dark:text-gray-300"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.label}
+                    </span>
+                  ))}
+                  <span className="text-[10px] text-[#88909f]">Smaller dots = mood tags</span>
+                </div>
+              )}
 
               <div className="mt-5 pt-4 border-t border-[#e4e8f0] dark:border-gray-700">
                 <div className="flex items-center justify-between mb-3">
