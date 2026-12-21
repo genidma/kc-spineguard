@@ -50,7 +50,7 @@ jobs:
           channelId: live
           projectId: kc-spineguard
       - name: Install Cloud Functions dependencies
-        run: npm ci --prefix functions
+        run: npm install --prefix functions
       - name: Deploy Cloud Functions to Firebase
         env:
           FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KC_SPINEGUARD }}
