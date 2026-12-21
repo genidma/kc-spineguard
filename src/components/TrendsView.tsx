@@ -47,6 +47,12 @@ import {
   filterLogsInWindow,
   type PainTimelinePoint,
 } from '../lib/pain';
+import {
+  buildStretchDeltaTimeline,
+  buildStretchStats,
+  formatDeltaLabel,
+  getStretchEmoji,
+} from '../lib/stretch';
 import { PainBodyHeatmap } from './PainBodyHeatmap';
 import { Chips, Empty, PageHeader, SectionTitle, card, painColor } from './ui';
 
@@ -470,21 +476,11 @@ export function TrendsView() {
     return painMgmtSummary.methods;
   }, [painMgmtSummary.methods, effectivePainMgmtView]);
 
-  // Map stretch ID/name to a recognizable clinical emoji
-  const getStretchEmoji = (id?: string, name?: string) => {
-    const s = `${id || ''} ${name || ''}`.toLowerCase();
-    if (s.includes('squat') || s.includes('malasana')) return '🧘';
-    if (s.includes('knee') && s.includes('chest')) return '🦵';
-    if (s.includes('piriformis')) return '🎯';
-    if (s.includes('nerve') || s.includes('glide') || s.includes('floss')) return '⚡';
-    if (s.includes('twist')) return '🔄';
-    if (s.includes('cat') || s.includes('cow')) return '🐈';
-    if (s.includes('child')) return '🙇';
-    if (s.includes('hamstring')) return '🎗️';
-    if (s.includes('pelvic') || s.includes('tilt')) return '⚖️';
-    if (s.includes('press') || s.includes('mckenzie')) return '🦭';
-    return '🤸';
-  };
+  const stretchStats = useMemo(() => buildStretchStats(windowLogs), [windowLogs]);
+  const stretchDeltaTimeline = useMemo(
+    () => buildStretchDeltaTimeline(windowLogs, days, settings.weekStart),
+    [windowLogs, days, settings.weekStart],
+  );
 
   // Adaptive stretch chart data:
   // For short views (<= 7 days): Group by day (or intraday for 1d)
@@ -546,6 +542,8 @@ export function TrendsView() {
           durationSec: sd.durationSec ?? 0,
           reps: sd.reps,
           sets: sd.sets,
+          painBefore: sd.painBefore,
+          painAfter: sd.painAfter,
         };
       });
   }, [logs]);
@@ -1009,9 +1007,9 @@ export function TrendsView() {
             </div>
           )}
 
-          {past24hStretches.length > 0 && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-center justify-between mb-3">
+          {days === 1 && past24hStretches.length > 0 && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
                   Daily Stretches (Past 24h)
                 </h3>
@@ -1021,7 +1019,7 @@ export function TrendsView() {
               </div>
 
               {/* Graphical Visual Breakdown for Past 24h Stretches */}
-              <div className="h-44 mb-4">
+              <div className="h-44">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={dailyStretchChartData} layout="vertical" margin={{ left: 10, right: 20, top: 5, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
@@ -1039,36 +1037,247 @@ export function TrendsView() {
               </div>
 
               <div className="space-y-2">
-                {past24hStretches.map((s) => (
+                {past24hStretches.map((s) => {
+                  const hasDelta = typeof s.painBefore === 'number' && typeof s.painAfter === 'number';
+                  const delta = hasDelta ? Math.round((s.painAfter! - s.painBefore!) * 10) / 10 : null;
+                  return (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg shrink-0" role="img" aria-label={s.name}>
+                          {s.emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold truncate text-slate-800 dark:text-slate-200">
+                              {s.name}
+                            </span>
+                            {hasDelta && delta !== null && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                                  delta < 0
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                    : delta > 0
+                                      ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
+                                      : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                                }`}
+                              >
+                                {s.painBefore}→{s.painAfter} ({formatDeltaLabel(delta)})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-[#88909f]">
+                            {[
+                              s.durationSec ? `${s.minutes} min (${s.durationSec}s)` : null,
+                              s.reps ? `${s.reps} reps` : null,
+                              s.sets ? `${s.sets} sets` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-xs font-semibold text-[#88909f] shrink-0">
+                        {fmtDate(s.at)} · {fmtTime(s.at)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {stretchDeltaTimeline.length > 0 && (
+                <div className="pt-3 border-t border-[#e4e8f0] dark:border-gray-700">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2">
+                    Pain before vs. after stretch
+                  </h4>
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={stretchDeltaTimeline}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                        <YAxis domain={[0, 10]} tick={{ fontSize: 11 }} width={28} />
+                        <Tooltip />
+                        <Legend />
+                        <Line
+                          type="monotone"
+                          dataKey="painBefore"
+                          name="Pain before"
+                          stroke="#f97316"
+                          strokeWidth={2}
+                          strokeDasharray="4 3"
+                          dot={{ r: 3, fill: '#f97316' }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="painAfter"
+                          name="Pain after"
+                          stroke="#059669"
+                          strokeWidth={2.5}
+                          dot={{ r: 3.5, fill: '#059669' }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {days > 1 && hasStretch && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Stretch breakdown (Last {days}d)
+                  </h3>
+                  <p className="text-xs text-[#88909f] mt-0.5">
+                    Duration, sets, reps &amp; pre/post pain delta across active range
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-[#88909f] shrink-0">
+                  {stretchStats.summary.totalSessions} {stretchStats.summary.totalSessions === 1 ? 'session' : 'sessions'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Time</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">{stretchStats.summary.totalMin}m</div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    {stretchStats.summary.totalSessions} sessions
+                  </div>
+                </div>
+                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Volume</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {stretchStats.summary.totalSets > 0 || stretchStats.summary.totalReps > 0
+                      ? `${stretchStats.summary.totalSets}×${stretchStats.summary.totalReps}`
+                      : '-'}
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">sets · reps totals</div>
+                </div>
+                <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#d97706]">Pain delta</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {stretchStats.summary.avgDelta !== null ? formatDeltaLabel(stretchStats.summary.avgDelta) : '-'}
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f] tabular-nums">
+                    {stretchStats.summary.completeDeltaCount > 0
+                      ? `${stretchStats.summary.avgPainBefore}→${stretchStats.summary.avgPainAfter} (${stretchStats.summary.completeDeltaCount} rated)`
+                      : 'not rated yet'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ height: Math.max(120, stretchStats.byType.length * 32 + 24) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={stretchStats.byType.map((t) => ({
+                      ...t,
+                      label: `${t.emoji} ${t.name}`,
+                    }))}
+                    layout="vertical"
+                    margin={{ left: 10, right: 20, top: 4, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                    <XAxis type="number" unit="m" tick={{ fontSize: 11 }} />
+                    <YAxis type="category" dataKey="label" width={120} tick={{ fontSize: 11 }} />
+                    <Tooltip
+                      formatter={(val: any, _name: any, item: any) => [
+                        `${val} min (${item.payload.sessions}×)`,
+                        'Duration',
+                      ]}
+                    />
+                    <Bar dataKey="totalMin" name="Minutes" fill="#059669" radius={[0, 6, 6, 0]} maxBarSize={22} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="space-y-2">
+                {stretchStats.byType.map((s) => (
                   <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60"
+                    key={s.name}
+                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-lg shrink-0" role="img" aria-label={s.name}>
                         {s.emoji}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold truncate text-slate-800 dark:text-slate-200">
-                          {s.name}
-                        </div>
-                        <div className="text-xs text-[#88909f]">
+                        <div className="text-sm font-bold truncate text-slate-800 dark:text-slate-200">{s.name}</div>
+                        <div className="text-xs text-[#88909f] tabular-nums">
                           {[
-                            s.durationSec ? `${s.minutes} min (${s.durationSec}s)` : null,
-                            s.reps ? `${s.reps} reps` : null,
-                            s.sets ? `${s.sets} sets` : null,
+                            `${s.sessions}×`,
+                            `${s.totalMin}m`,
+                            s.totalSets > 0 ? `${s.totalSets} sets` : null,
+                            s.totalReps > 0 ? `${s.totalReps} reps` : null,
                           ]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
                       </div>
                     </div>
-                    <div className="text-xs font-semibold text-[#88909f] shrink-0">
-                      {fmtDate(s.at)} · {fmtTime(s.at)}
-                    </div>
+                    {s.avgDelta !== null && (
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums shrink-0 ${
+                          s.avgDelta < 0
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                            : s.avgDelta > 0
+                              ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
+                              : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                        }`}
+                      >
+                        {s.avgPainBefore}→{s.avgPainAfter} ({formatDeltaLabel(s.avgDelta)})
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
+
+              {stretchDeltaTimeline.length > 0 && (
+                <div className="pt-3 border-t border-[#e4e8f0] dark:border-gray-700">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                      Pain before vs. after stretch
+                    </h4>
+                    <span className="text-[11px] font-semibold text-[#88909f] tabular-nums">
+                      {stretchStats.summary.improvedCount} improved · {stretchStats.summary.unchangedCount} same · {stretchStats.summary.worsenedCount} higher
+                    </span>
+                  </div>
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={stretchDeltaTimeline}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis domain={[0, 10]} tick={{ fontSize: 11 }} width={28} />
+                        <Tooltip />
+                        <Legend />
+                        <Line
+                          type="monotone"
+                          dataKey="painBefore"
+                          name="Pain before"
+                          stroke="#f97316"
+                          strokeWidth={2}
+                          strokeDasharray="4 3"
+                          connectNulls
+                          dot={{ r: 3, fill: '#f97316' }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="painAfter"
+                          name="Pain after"
+                          stroke="#059669"
+                          strokeWidth={2.5}
+                          connectNulls
+                          dot={{ r: 3.5, fill: '#059669' }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
