@@ -11,29 +11,27 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-20 21:54 EST / 2026-12-21 02:54 UTC            │  ║
-! ║  │ 📌 PRIMARY TARGET: #14 — MFA QR Code Parity (IP Log Live on Blaze ✅) │  ║
-+ ║  │ 📌 IMMEDIATE UI STEP: Add MFA QR Code generator (ProfileView.tsx)    │  ║
-+ ║  │ 🛡️ BACKEND LIVE: logUserIP deployed + $1 Spend Cap active (#1 ✅)     │  ║
-+ ║  │ Branch Context: main-dev (Tier 2 PR Flow)                            │  ║
-+ ║  │ Target: ProfileView.tsx (QR code)                                    │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-20 23:25 EST / 2026-12-21 04:25 UTC            │  ║
+! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
++ ║  │ ✅ JUST SHIPPED: v1.2.0 (#14 IP Log + MFA QR Code, #23 CI/CD CLOSED) │  ║
++ ║  │ Branch Context: main-dev / main synced (e4fba68)                     │  ║
++ ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
 + ║  └──────────────────────────────────────────────────────────────────────┘  ║
 + ╚════════════════════════════════════════════════════════════════════════════╝
 + ╔═════════════════════════════════════════════════════╗
 + ║  ┌───────────────────────────────────────────────┐  ║
-+ ║  │ 🎯 NEXT PRIORITY 1: #23 — Automate Functions  │  ║
-+ ║  │    Deployment via GitHub Actions (after MFA)  │  ║
++ ║  │ 🎯 NEXT PRIORITY 1: #7 — Cognition Redesign   │  ║
 + ║  └───────────────────────────────────────────────┘  ║
 + ╚═════════════════════════════════════════════════════╝
 + ╔═════════════════════════════════════════════════════╗
 + ║  ┌───────────────────────────────────────────────┐  ║
-+ ║  │ 🎯 NEXT PRIORITY 2: #16 — Med Max 24h Limits  │  ║
++ ║  │ 🎯 NEXT PRIORITY 2: #2 — Weight / BMI / IBW   │  ║
 + ║  └───────────────────────────────────────────────┘  ║
 + ╚═════════════════════════════════════════════════════╝
 ```
 
 > [!IMPORTANT]
-> **v1.1.0 Released:** The `v1.1.0` release has been successfully tagged, documented with woven screenshots, and published on GitHub at [v1.1.0 Release](https://github.com/genidma/kc-spineguard/releases/tag/v1.1.0).
+> **v1.2.0 Released:** The `v1.2.0` release has been tagged and published on GitHub at [v1.2.0 Release](https://github.com/genidma/kc-spineguard/releases/tag/v1.2.0) (closing `#14` & `#23`).
 
 ---
 
@@ -41,8 +39,10 @@
 
 | Priority | Issue / Task | Description | Status | Target / Destination |
 | :---: | :--- | :--- | :--- | :--- |
-| <span style="color:#0051ae;font-weight:bold;">🚀 🎯 (Active)</span> | **<span style="color:#0051ae;">#14 (Highest)</span>** | **IP Security Log (blocked on #1) & MFA QR code integration (KC Rhythm parity)** | 🟢 **Ready to Implement** | `ProfileView.tsx`, `functions/index.js` |
-| 💊 | **#16 (Queued)** | Investigate medication max 24h capacity limits & unit scale validation | 💡 Queued | `LibraryView.tsx`, `LogEditor.tsx`, `meds.ts` |
+| <span style="color:#0051ae;font-weight:bold;">📌 🎯 (Active)</span> | **<span style="color:#0051ae;">#16 (Highest)</span>** | **Investigate medication max 24h capacity limits & unit scale validation** | 🟢 **Ready to Implement** | `LibraryView.tsx`, `LogEditor.tsx`, `meds.ts` |
+| ✅ | **#14 (Completed)** | IP Security Log (Blaze + $1 spend cap) & MFA QR code parity | ✅ **CLOSED (2026-12-20 23:19 EST)** | `ProfileView.tsx`, `functions/index.js` (`v1.2.0`) |
+| ✅ | **#23 (Completed)** | Automate Cloud Functions deployment via GitHub Actions | ✅ **CLOSED (2026-12-20 22:58 EST)** | `.github/workflows/firebase-hosting-merge.yml` (`v1.2.0`) |
+| 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
 | 🔏 | **Commit Verification** | Configure SSH commit signing for verified badges (Key title in notes) | ✅ **COMPLETED (2026-11-14 17:18 EST)** | Cloud git config / GitHub keys (`1decf1b`) |
 | 🥇 | **#7 (High)** | Redesign cognition tracker & trends (memory metric & brain fog scale) | 🟢 Ready | LogEditor, TrendsView (relates to #5) |
