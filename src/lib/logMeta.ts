@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { AnyLog, LogType } from './types';
+import { brainFogToClarity } from './cognition';
 
 export const LOG_META: Record<LogType, { label: string; icon: LucideIcon; color: string; bg: string }> = {
   pain: { label: 'Pain', icon: Activity, color: '#dc2626', bg: 'bg-red-50 dark:bg-red-900/20' },
@@ -97,7 +98,7 @@ export function summarize(l: AnyLog): string {
     case 'mood':
       return `${MOOD_FACES[l.data.score - 1] ?? ''} ${l.data.score}/5${l.data.tags.length ? ' · ' + l.data.tags.join(', ') : ''}`;
     case 'cognition':
-      return `Focus ${l.data.focus}/5 · Fog ${l.data.brainFog}/5 · Memory ${l.data.memory}/5`;
+      return `Focus ${l.data.focus}/5 · Clarity ${brainFogToClarity(l.data.brainFog)}/5 (Fog ${l.data.brainFog}) · Memory ${l.data.memory}/5`;
     case 'fall':
       return `${cap(l.data.cause)}${l.data.injury ? ' · injured' : ''}${l.data.neededHelp ? ' · needed help' : ''}`;
   }

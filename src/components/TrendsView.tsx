@@ -17,15 +17,74 @@ import { TrendingUp, TriangleAlert } from 'lucide-react';
 import { useAppData } from '../hooks/useAppData';
 import { dayKey, daysAgoIso, fmtDate, fmtTime } from '../lib/time';
 import { summarize } from '../lib/logMeta';
-import type { CognitionData, FallData, MedData, MoodData, PainData, StretchData, WeightData } from '../lib/types';
-import { isPainMedKind } from '../lib/types';
+import type { FallData, MedData, MoodData, PainData, StretchData, WeightData } from '../lib/types';
+import {
+  buildCognitionTimeline,
+  buildMoodTimeline,
+  getAvailableMedOverlayKinds,
+  isPainRelieverMed,
+  summarizeCognitionWindow,
+  type CognitionPoint,
+  type MedOverlayFilter,
+} from '../lib/cognition';
 import { Chips, Empty, PageHeader, SectionTitle, card } from './ui';
 
 type Range = 1 | 2 | 3 | 7 | 30 | 90 | 180;
 
+function CognitionTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: CognitionPoint }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]?.payload;
+  if (!p) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white mb-1">{label}</div>
+      {p.focus !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="font-bold text-[#4f46e5]">Focus</span>
+          <span className="tabular-nums font-bold">{p.focus}/5</span>
+        </div>
+      )}
+      {p.clarity !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="font-bold text-[#0284c7]">Clarity</span>
+          <span className="tabular-nums font-bold">
+            {p.clarity}/5 <span className="font-medium text-[#88909f]">(Fog {p.rawBrainFog}/5)</span>
+          </span>
+        </div>
+      )}
+      {p.memory !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="font-bold text-[#059669]">Memory</span>
+          <span className="tabular-nums font-bold">{p.memory}/5</span>
+        </div>
+      )}
+      {p.medCount !== null && p.medCount > 0 && (
+        <div className="pt-1 mt-1 border-t border-[#e4e8f0] dark:border-gray-700">
+          <div className="flex items-center justify-between gap-4 text-violet-600 dark:text-violet-400 font-bold">
+            <span>Med doses</span>
+            <span className="tabular-nums">{p.medCount}</span>
+          </div>
+          {p.medNames.length > 0 && (
+            <div className="text-[11px] text-[#88909f] max-w-[190px]">{p.medNames.join(', ')}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TrendsView() {
   const { logs, settings, meds, ensureRange } = useAppData();
   const [days, setDays] = useState<Range>(30);
+  const [cogMedFilter, setCogMedFilter] = useState<MedOverlayFilter>('off');
 
   useEffect(() => {
     ensureRange(days);
@@ -33,6 +92,7 @@ export function TrendsView() {
 
   const cutoff = useMemo(() => daysAgoIso(days), [days]);
   const windowLogs = useMemo(() => logs.filter((l) => l.at >= cutoff), [logs, cutoff]);
+  const medMap = useMemo(() => new Map(meds.map((m) => [m.id, m])), [meds]);
 
   // Build daily buckets in chronological order
   const daily = useMemo(() => {
@@ -56,9 +116,6 @@ export function TrendsView() {
         weight: number | null;
         moodSum: number;
         moodCount: number;
-        fogSum: number;
-        focusSum: number;
-        cogCount: number;
       }
     >();
     for (const k of keys) {
@@ -73,14 +130,8 @@ export function TrendsView() {
         weight: null,
         moodSum: 0,
         moodCount: 0,
-        fogSum: 0,
-        focusSum: 0,
-        cogCount: 0,
       });
     }
-
-    // Quick lookup for whether medication is a pain reliever
-    const medMap = new Map(meds.map((m) => [m.id, m]));
 
     // Iterate oldest -> newest so latest weight of day wins
     for (let i = windowLogs.length - 1; i >= 0; i--) {
@@ -93,15 +144,7 @@ export function TrendsView() {
         b.painCount += 1;
         b.painMax = b.painMax === null ? v : Math.max(b.painMax, v);
       } else if (l.type === 'med') {
-        const medData = l.data as MedData;
-        const medDef = medMap.get(medData.medicationId);
-        // Current library setting takes precedence; falls back to log data, then kind heuristics
-        const isPainReliever =
-          medDef?.isPainReliever ??
-          medData.isPainReliever ??
-          (isPainMedKind(medDef?.kind) && isPainMedKind(medData.kind));
-
-        if (isPainReliever) {
+        if (isPainRelieverMed(l.data as MedData, medMap)) {
           b.medCount += 1;
         }
       } else if (l.type === 'stretch') {
@@ -119,11 +162,6 @@ export function TrendsView() {
       } else if (l.type === 'mood') {
         b.moodSum += (l.data as MoodData).score;
         b.moodCount += 1;
-      } else if (l.type === 'cognition') {
-        const c = l.data as CognitionData;
-        b.fogSum += c.brainFog;
-        b.focusSum += c.focus;
-        b.cogCount += 1;
       }
     }
 
@@ -138,11 +176,9 @@ export function TrendsView() {
         stretchMin: Math.round(b.stretchMin),
         weight: b.weight,
         mood: b.moodCount ? Math.round((b.moodSum / b.moodCount) * 10) / 10 : null,
-        brainFog: b.cogCount ? Math.round((b.fogSum / b.cogCount) * 10) / 10 : null,
-        focus: b.cogCount ? Math.round((b.focusSum / b.cogCount) * 10) / 10 : null,
       };
     });
-  }, [windowLogs, days, settings.weightUnit, meds]);
+  }, [windowLogs, days, settings.weightUnit, medMap]);
 
   const daysAboveThreshold = useMemo(
     () => daily.filter((d) => d.maxPain !== null && d.maxPain > settings.painThreshold).length,
@@ -156,7 +192,28 @@ export function TrendsView() {
 
   const falls = useMemo(() => windowLogs.filter((l) => l.type === 'fall') as Array<typeof windowLogs[number] & { data: FallData }>, [windowLogs]);
   const hasWeight = daily.some((d) => d.weight !== null);
-  const hasMoodOrCog = daily.some((d) => d.mood !== null || d.brainFog !== null || d.focus !== null);
+  const hasMood = useMemo(() => windowLogs.some((l) => l.type === 'mood'), [windowLogs]);
+  const hasCognition = useMemo(() => windowLogs.some((l) => l.type === 'cognition'), [windowLogs]);
+  const availableCogMedKinds = useMemo(() => getAvailableMedOverlayKinds(windowLogs, meds), [windowLogs, meds]);
+  const hasPainMedsInWindow = useMemo(
+    () => windowLogs.some((l) => l.type === 'med' && isPainRelieverMed(l.data as MedData, medMap)),
+    [windowLogs, medMap],
+  );
+  const effectiveCogMedFilter: MedOverlayFilter = useMemo(() => {
+    if (cogMedFilter === 'off') return 'off';
+    if (!hasPainMedsInWindow) return 'off';
+    if (cogMedFilter.startsWith('kind:') && !availableCogMedKinds.includes(cogMedFilter.slice(5))) {
+      return 'off';
+    }
+    return cogMedFilter;
+  }, [cogMedFilter, hasPainMedsInWindow, availableCogMedKinds]);
+  const dayKeys = useMemo(() => daily.map((d) => d.day), [daily]);
+  const moodTimeline = useMemo(() => buildMoodTimeline(windowLogs, daily, days), [windowLogs, daily, days]);
+  const cognitionTimeline = useMemo(
+    () => buildCognitionTimeline(windowLogs, dayKeys, days, meds, effectiveCogMedFilter),
+    [windowLogs, dayKeys, days, meds, effectiveCogMedFilter],
+  );
+  const cognitionSummary = useMemo(() => summarizeCognitionWindow(windowLogs), [windowLogs]);
 
   // Map stretch ID/name to a recognizable clinical emoji
   const getStretchEmoji = (id?: string, name?: string) => {
@@ -256,33 +313,6 @@ export function TrendsView() {
     }));
   }, [past24hStretches]);
 
-  // For short granular views (1d, 2d, 3d), render individual timestamped entries
-  // so entries at 12:00 vs 12:20 don't overwrite or compress each other into a single day dot.
-  const moodCogTimeline = useMemo(() => {
-    if (days > 3) return daily;
-    const items = windowLogs
-      .filter((l) => l.type === 'mood' || l.type === 'cognition')
-      .slice()
-      .reverse(); // chronological (oldest to newest)
-    
-    if (items.length === 0) return daily;
-
-    return items.map((l) => {
-      const dt = new Date(l.at);
-      const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const label = days === 1 ? timeStr : `${dt.getMonth() + 1}/${dt.getDate()} ${timeStr}`;
-      const isMood = l.type === 'mood';
-      const m = isMood ? (l.data as MoodData) : null;
-      const c = !isMood ? (l.data as CognitionData) : null;
-      return {
-        label,
-        mood: m ? m.score : null,
-        focus: c ? c.focus : null,
-        brainFog: c ? c.brainFog : null,
-      };
-    });
-  }, [days, daily, windowLogs]);
-
   // Similarly for weight: on short ranges (1d, 2d, 3d), render each timestamped weight log
   // so multiple entries in a day don't overwrite each other.
   const weightTimeline = useMemo(() => {
@@ -314,8 +344,6 @@ export function TrendsView() {
         stretchMin: 0,
         weight: Math.round(val * 10) / 10,
         mood: null,
-        brainFog: null,
-        focus: null,
       };
     });
   }, [days, daily, windowLogs, settings.weightUnit]);
@@ -505,14 +533,19 @@ export function TrendsView() {
             </div>
           )}
 
-          {hasMoodOrCog && (
+          {hasMood && (
             <div className={`${card} p-5`}>
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-3">
-                Mood &amp; cognition (1–5)
-              </h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                  Mood (1–5)
+                </h3>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  {days <= 3 ? 'Intraday' : 'Daily avg'}
+                </span>
+              </div>
               <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={moodCogTimeline}>
+                  <LineChart data={moodTimeline}>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                     <YAxis
@@ -526,11 +559,150 @@ export function TrendsView() {
                       width={38}
                     />
                     <Tooltip />
-                    <Legend />
-                    <Line type="monotone" dataKey="mood" name="Mood" stroke="#d97706" strokeWidth={2} connectNulls dot={{ r: 4, fill: '#d97706' }} />
-                    <Line type="monotone" dataKey="focus" name="Focus" stroke="#4f46e5" strokeWidth={2} connectNulls dot={{ r: 3, fill: '#4f46e5' }} />
-                    <Line type="monotone" dataKey="brainFog" name="Brain fog" stroke="#dc2626" strokeWidth={2} strokeDasharray="3 3" connectNulls dot={{ r: 3, fill: '#dc2626' }} />
+                    <Line
+                      type="monotone"
+                      dataKey="mood"
+                      name="Mood"
+                      stroke="#d97706"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 4, fill: '#d97706' }}
+                    />
                   </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {hasCognition && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Cognition (1–5)
+                  </h3>
+                  <p className="text-xs text-[#88909f] mt-0.5">
+                    Higher = sharper · Brain fog inverted to Clarity
+                  </p>
+                </div>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 shrink-0">
+                  {days <= 3 ? 'Intraday' : 'Daily avg'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#4f46e5]">Focus</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgFocus ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Clarity</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgClarity ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    (fog {cognitionSummary.avgBrainFog ?? '-'})
+                  </div>
+                </div>
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Memory</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {cognitionSummary.avgMemory ?? '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/5</span>
+                  </div>
+                </div>
+              </div>
+
+              {hasPainMedsInWindow && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#88909f] mr-1">
+                    Med overlay:
+                  </span>
+                  {(
+                    [
+                      { value: 'off', label: 'Off' },
+                      { value: 'pain', label: 'All pain meds' },
+                      ...availableCogMedKinds.map((kind) => ({ value: `kind:${kind}` as MedOverlayFilter, label: kind })),
+                    ] as Array<{ value: MedOverlayFilter; label: string }>
+                  ).map((opt) => {
+                    const active = effectiveCogMedFilter === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setCogMedFilter(opt.value)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                          active
+                            ? 'bg-violet-600 text-white border-violet-600'
+                            : 'bg-white dark:bg-gray-800 text-[#424753] dark:text-gray-300 border-[#e4e8f0] dark:border-gray-600 hover:border-violet-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="h-60">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={cognitionTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="cog" domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} width={28} />
+                    {effectiveCogMedFilter !== 'off' && (
+                      <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                    )}
+                    <Tooltip content={<CognitionTooltip />} />
+                    <Legend />
+                    {effectiveCogMedFilter !== 'off' && (
+                      <Bar
+                        yAxisId="meds"
+                        dataKey="medCount"
+                        name="Med doses"
+                        fill="#a78bfa"
+                        fillOpacity={0.55}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={24}
+                      />
+                    )}
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="focus"
+                      name="Focus"
+                      stroke="#4f46e5"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 4, fill: '#4f46e5' }}
+                    />
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="clarity"
+                      name="Clarity"
+                      stroke="#0284c7"
+                      strokeWidth={2.5}
+                      connectNulls
+                      dot={{ r: 3.5, fill: '#0284c7' }}
+                    />
+                    <Line
+                      yAxisId="cog"
+                      type="monotone"
+                      dataKey="memory"
+                      name="Memory"
+                      stroke="#059669"
+                      strokeWidth={2.2}
+                      strokeDasharray="5 3"
+                      connectNulls
+                      dot={{ r: 3.5, fill: '#059669' }}
+                    />
+                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
             </div>

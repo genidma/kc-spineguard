@@ -17,6 +17,7 @@ import type {
 import { useAppData } from '../hooks/useAppData';
 import { saveLog, deleteLog } from '../lib/db';
 import { checkDose } from '../lib/meds';
+import { brainFogToClarity, clarityToBrainFog } from '../lib/cognition';
 import { fromLocalInput, toLocalInput } from '../lib/time';
 import {
   BODY_REGIONS,
@@ -430,10 +431,19 @@ function LogForm({ type, existing, onClose, prefill }: LogEditorProps) {
     case 'cognition':
       body = (
         <>
-          <Scale label="Focus" min={1} max={5} value={data.focus} onChange={(v) => set({ focus: v })} lowLabel="Scattered" highLabel="Sharp" />
-          <Scale label="Brain fog" min={1} max={5} value={data.brainFog} onChange={(v) => set({ brainFog: v })} lowLabel="Clear" highLabel="Very foggy" />
-          <Scale label="Memory" min={1} max={5} value={data.memory} onChange={(v) => set({ memory: v })} lowLabel="Forgetful" highLabel="Sharp" />
-          <p className="text-xs text-[#88909f]">Tip: tracking this alongside meds can help spot side effects (e.g. gabapentinoids).</p>
+          <Scale label="Focus" min={1} max={5} value={data.focus} onChange={(v) => set({ focus: v })} lowLabel="Scattered" highLabel="Sharp" testId="cognition-focus" />
+          <Scale
+            label={`Mental clarity (Brain fog: ${data.brainFog}/5)`}
+            min={1}
+            max={5}
+            value={brainFogToClarity(data.brainFog)}
+            onChange={(v) => set({ brainFog: clarityToBrainFog(v) })}
+            lowLabel="Very foggy"
+            highLabel="Clear"
+            testId="cognition-clarity"
+          />
+          <Scale label="Memory" min={1} max={5} value={data.memory} onChange={(v) => set({ memory: v })} lowLabel="Forgetful" highLabel="Sharp" testId="cognition-memory" />
+          <p className="text-xs text-[#88909f]">Higher = sharper across all 3 scales. Tip: tracking this alongside meds can help spot side effects (e.g. gabapentinoids).</p>
         </>
       );
       break;
