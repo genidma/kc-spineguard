@@ -33,9 +33,86 @@ import {
   type MoodPoint,
   type MoodTagStat,
 } from '../lib/mood';
+import {
+  buildPainMgmtStats,
+  buildPainMgmtTimeline,
+  type PainMgmtMethodStat,
+  type PainMgmtTimelinePoint,
+} from '../lib/painMgmt';
 import { Chips, Empty, PageHeader, SectionTitle, card } from './ui';
 
 type Range = 1 | 2 | 3 | 7 | 30 | 90 | 180;
+
+function PainMgmtMethodTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: PainMgmtMethodStat }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const m = payload[0]?.payload;
+  if (!m) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{m.label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Sessions</span>
+        <span className="tabular-nums font-bold">
+          {m.count}× ({m.sharePct}%)
+        </span>
+      </div>
+      {m.durationCount > 0 && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Duration</span>
+          <span className="tabular-nums font-bold">
+            {m.totalMin}m (avg {m.avgMin}m)
+          </span>
+        </div>
+      )}
+      {m.avgEffectiveness !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Avg relief</span>
+          <span className="tabular-nums font-bold">{m.avgEffectiveness}/10</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PainMgmtTimelineTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: PainMgmtTimelinePoint }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]?.payload;
+  if (!p) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Sessions</span>
+        <span className="tabular-nums font-bold">
+          {p.sessions} ({p.totalMin}m)
+        </span>
+      </div>
+      {p.avgEffectiveness !== null && (
+        <div className="flex items-center justify-between gap-4 text-pink-600 dark:text-pink-400 font-bold">
+          <span>Avg relief</span>
+          <span className="tabular-nums">{p.avgEffectiveness}/10</span>
+        </div>
+      )}
+      {p.methods.length > 0 && (
+        <div className="text-[11px] text-[#88909f] max-w-[200px]">{p.methods.join(', ')}</div>
+      )}
+    </div>
+  );
+}
 
 function MoodTooltip({
   active,
@@ -161,6 +238,7 @@ export function TrendsView() {
   const { logs, settings, meds, ensureRange } = useAppData();
   const [days, setDays] = useState<Range>(30);
   const [cogMedFilter, setCogMedFilter] = useState<MedOverlayFilter>('off');
+  const [painMgmtView, setPainMgmtView] = useState<'sessions' | 'effectiveness'>('sessions');
 
   useEffect(() => {
     ensureRange(days);
@@ -291,6 +369,33 @@ export function TrendsView() {
     [windowLogs, dayKeys, days, meds, effectiveCogMedFilter],
   );
   const cognitionSummary = useMemo(() => summarizeCognitionWindow(windowLogs), [windowLogs]);
+  const hasPainOrMed = useMemo(
+    () => windowLogs.some((l) => l.type === 'pain' || (l.type === 'med' && isPainRelieverMed(l.data as MedData, medMap))),
+    [windowLogs, medMap],
+  );
+  const hasStretch = useMemo(() => windowLogs.some((l) => l.type === 'stretch'), [windowLogs]);
+  const hasPainMgmt = useMemo(() => windowLogs.some((l) => l.type === 'painMgmt'), [windowLogs]);
+  const painMgmtSummary = useMemo(() => buildPainMgmtStats(windowLogs), [windowLogs]);
+  const painMgmtTimeline = useMemo(
+    () => buildPainMgmtTimeline(windowLogs, dayKeys, days),
+    [windowLogs, dayKeys, days],
+  );
+  const effectivePainMgmtView =
+    painMgmtView === 'effectiveness' && painMgmtSummary.effectivenessCount > 0 ? 'effectiveness' : 'sessions';
+  const painMgmtChartMethods = useMemo(() => {
+    if (effectivePainMgmtView === 'effectiveness') {
+      return painMgmtSummary.methods
+        .filter((m) => m.avgEffectiveness !== null)
+        .slice()
+        .sort(
+          (a, b) =>
+            (b.avgEffectiveness ?? -1) - (a.avgEffectiveness ?? -1) ||
+            b.count - a.count ||
+            a.label.localeCompare(b.label),
+        );
+    }
+    return painMgmtSummary.methods;
+  }, [painMgmtSummary.methods, effectivePainMgmtView]);
 
   // Map stretch ID/name to a recognizable clinical emoji
   const getStretchEmoji = (id?: string, name?: string) => {
@@ -470,55 +575,230 @@ export function TrendsView() {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className={`${card} p-5`}>
-            <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-3">
-              Pain vs. medications taken
-            </h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={daily}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
-                  <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <ReferenceLine
-                    yAxisId="pain"
-                    y={settings.painThreshold}
-                    stroke="#dc2626"
-                    strokeDasharray="4 4"
-                    label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
-                  />
-                  <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
-                  <Line yAxisId="pain" type="monotone" dataKey="maxPain" name="Peak pain" stroke="#dc2626" strokeWidth={2.5} connectNulls dot={{ r: 3 }} />
-                  <Line yAxisId="pain" type="monotone" dataKey="avgPain" name="Avg pain" stroke="#0051ae" strokeWidth={2} connectNulls dot={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className={`${card} p-5`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
-                Stretch minutes
+          {hasPainOrMed && (
+            <div className={`${card} p-5`}>
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-3">
+                Pain vs. medications taken
               </h3>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                {isWeeklyGroup ? 'Weekly total' : days === 1 ? 'Intraday' : 'Daily'}
-              </span>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={daily}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="pain" domain={[0, 10]} tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="meds" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend />
+                    <ReferenceLine
+                      yAxisId="pain"
+                      y={settings.painThreshold}
+                      stroke="#dc2626"
+                      strokeDasharray="4 4"
+                      label={{ value: `Threshold (${settings.painThreshold})`, position: 'insideTopRight', fontSize: 10, fill: '#dc2626' }}
+                    />
+                    <Bar yAxisId="meds" dataKey="medCount" name="Med doses" fill="#a78bfa" radius={[4, 4, 0, 0]} />
+                    <Line yAxisId="pain" type="monotone" dataKey="maxPain" name="Peak pain" stroke="#dc2626" strokeWidth={2.5} connectNulls dot={{ r: 3 }} />
+                    <Line yAxisId="pain" type="monotone" dataKey="avgPain" name="Avg pain" stroke="#0051ae" strokeWidth={2} connectNulls dot={false} />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
             </div>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stretchTimeline}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="minutes" name="Minutes" fill="#059669" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+          )}
+
+          {hasPainMgmt && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Pain relief (non-med)
+                  </h3>
+                  <p className="text-xs text-[#88909f] mt-0.5">
+                    Frequency, duration &amp; self-rated effectiveness (0–10)
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {painMgmtSummary.effectivenessCount > 0 && (
+                    <div className="flex rounded-full border border-[#e4e8f0] dark:border-gray-700 p-0.5 bg-[#f0f4fc]/70 dark:bg-gray-800">
+                      {(
+                        [
+                          { value: 'sessions', label: 'By sessions' },
+                          { value: 'effectiveness', label: 'By relief' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={effectivePainMgmtView === opt.value}
+                          onClick={() => setPainMgmtView(opt.value)}
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                            effectivePainMgmtView === opt.value
+                              ? 'bg-pink-600 text-white'
+                              : 'text-[#424753] dark:text-gray-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-pink-50 text-pink-700 dark:bg-pink-950/40 dark:text-pink-300 shrink-0">
+                    {days <= 3 ? 'Intraday' : 'Daily avg'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-pink-50/70 dark:bg-pink-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-pink-600 dark:text-pink-400">
+                    Sessions
+                  </div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">{painMgmtSummary.totalSessions}</div>
+                  {painMgmtSummary.topMethod && (
+                    <div className="text-[10px] font-semibold text-[#88909f] truncate">
+                      Top: {painMgmtSummary.topMethod.label}
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Duration</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {painMgmtSummary.durationCount > 0 ? `${painMgmtSummary.totalMin}m` : '-'}
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    {painMgmtSummary.avgMin !== null ? `avg ${painMgmtSummary.avgMin}m` : 'not logged'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Avg relief</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {painMgmtSummary.avgEffectiveness !== null ? painMgmtSummary.avgEffectiveness : '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/10</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f] truncate">
+                    {painMgmtSummary.mostEffective ? `Best: ${painMgmtSummary.mostEffective.label}` : 'unrated'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ height: Math.max(120, painMgmtChartMethods.length * 30 + 24) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={painMgmtChartMethods}
+                    layout="vertical"
+                    margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                    <XAxis
+                      type="number"
+                      domain={effectivePainMgmtView === 'effectiveness' ? [0, 10] : [0, 'auto']}
+                      allowDecimals={effectivePainMgmtView === 'effectiveness'}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <YAxis type="category" dataKey="label" width={92} tick={{ fontSize: 11 }} />
+                    <Tooltip content={<PainMgmtMethodTooltip />} />
+                    <Bar
+                      dataKey={effectivePainMgmtView === 'effectiveness' ? 'avgEffectiveness' : 'count'}
+                      name={effectivePainMgmtView === 'effectiveness' ? 'Avg relief' : 'Sessions'}
+                      radius={[0, 6, 6, 0]}
+                      maxBarSize={20}
+                    >
+                      {painMgmtChartMethods.map((m) => (
+                        <Cell key={m.method} fill={m.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="space-y-1.5">
+                {painMgmtSummary.methods.map((m) => (
+                  <div
+                    key={m.method}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                      <span className="font-bold text-slate-800 dark:text-slate-200">{m.label}</span>
+                      <span className="text-[#88909f] tabular-nums">
+                        {m.count}× ({m.sharePct}%)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums">
+                      <span>
+                        {m.durationCount > 0 ? `${m.totalMin}m (avg ${m.avgMin}m)` : '— min'}
+                      </span>
+                      <span>
+                        Relief {m.avgEffectiveness !== null ? `${m.avgEffectiveness}/10` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {painMgmtSummary.effectivenessCount > 0 && (
+                <div className="pt-3 border-t border-[#e4e8f0] dark:border-gray-700">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2">
+                    Effectiveness over time
+                  </h4>
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={painMgmtTimeline}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis yAxisId="eff" domain={[0, 10]} tick={{ fontSize: 11 }} width={28} />
+                        <YAxis yAxisId="cnt" orientation="right" allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                        <Tooltip content={<PainMgmtTimelineTooltip />} />
+                        <Legend />
+                        <Bar
+                          yAxisId="cnt"
+                          dataKey="sessions"
+                          name="Sessions"
+                          fill="#f472b6"
+                          fillOpacity={0.35}
+                          radius={[4, 4, 0, 0]}
+                          maxBarSize={22}
+                        />
+                        <Line
+                          yAxisId="eff"
+                          type="monotone"
+                          dataKey="avgEffectiveness"
+                          name="Avg relief (0–10)"
+                          stroke="#db2777"
+                          strokeWidth={2.5}
+                          connectNulls
+                          dot={{ r: 3.5, fill: '#db2777' }}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
+
+          {hasStretch && (
+            <div className={`${card} p-5`}>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                  Stretch minutes
+                </h3>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  {isWeeklyGroup ? 'Weekly total' : days === 1 ? 'Intraday' : 'Daily'}
+                </span>
+              </div>
+              <div className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stretchTimeline}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="minutes" name="Minutes" fill="#059669" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
 
           {past24hStretches.length > 0 && (
             <div className={`${card} p-5`}>
