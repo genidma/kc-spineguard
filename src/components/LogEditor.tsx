@@ -220,8 +220,45 @@ function LogForm({ type, existing, onClose, prefill }: LogEditorProps) {
               />
             </Field>
           </div>
-          <Scale label="Pain before" value={data.painBefore ?? 0} onChange={(v) => set({ painBefore: v })} />
-          <Scale label="Pain after" value={data.painAfter ?? 0} onChange={(v) => set({ painAfter: v })} />
+          <Scale
+            label={`Pain before${data.painBefore == null ? ' (not recorded)' : ''}`}
+            value={data.painBefore ?? 0}
+            onChange={(v) => set({ painBefore: v, painAfter: data.painAfter ?? 0 })}
+          />
+          <Scale
+            label={`Pain after${data.painAfter == null ? ' (not recorded)' : ''}`}
+            value={data.painAfter ?? 0}
+            onChange={(v) => set({ painAfter: v, painBefore: data.painBefore ?? 0 })}
+          />
+          {data.painBefore != null && data.painAfter != null && (
+            <div className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl bg-[#f0f4fc] dark:bg-gray-700">
+              <span className="font-bold">
+                Pain delta:{' '}
+                <span
+                  className={
+                    data.painAfter < data.painBefore
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : data.painAfter > data.painBefore
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-[#424753] dark:text-gray-300'
+                  }
+                >
+                  {data.painBefore} → {data.painAfter} (
+                  {data.painAfter - data.painBefore > 0
+                    ? `+${data.painAfter - data.painBefore}`
+                    : data.painAfter - data.painBefore}
+                  {data.painAfter < data.painBefore ? ' relief' : data.painAfter === data.painBefore ? ' no change' : ''})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => set({ painBefore: undefined, painAfter: undefined })}
+                className="font-bold text-[#88909f] hover:text-red-600"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </>
       );
       break;
