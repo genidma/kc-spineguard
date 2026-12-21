@@ -28,6 +28,7 @@ import { LOG_META, LOG_ORDER } from '../lib/logMeta';
 import { getUserProfile, updateUserProfileMfa, type UserProfile } from '../lib/profileService';
 import { notificationPermission, prefs, requestNotificationPermission, sendNotification } from '../lib/reminders';
 import { generateBackupCodes, generateSecret, hashBackupCode, verifyTOTP } from '../lib/totp';
+import { redeemBackupCode } from '../lib/mfa';
 import type { LogType, Side, StretchData } from '../lib/types';
 import { Chips, Field, Modal, Scale as ScaleSlider, SectionTitle, SettingItem, TextInput, btnGhost, btnPrimary, card, inputCls } from './ui';
 
@@ -58,6 +59,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
   const [savingMfa, setSavingMfa] = useState(false);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [showBackupCodes, setShowBackupCodes] = useState(false);
+  const [disableWithBackup, setDisableWithBackup] = useState(false);
 
   useEffect(() => {
     if (user) void getUserProfile(user.uid).then(setProfile);
@@ -305,6 +307,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
             setMfaError('');
             setMfaSuccess('');
             setMfaCode('');
+            setDisableWithBackup(false);
             if (!profile?.mfaEnabled) setMfaSecret(generateSecret());
             setMfaOpen(true);
           }}
@@ -336,6 +339,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
         onClose={() => {
           setMfaOpen(false);
           setShowBackupCodes(false);
+          setDisableWithBackup(false);
         }}
         title={showBackupCodes ? 'MFA backup codes' : profile?.mfaEnabled ? 'Disable MFA' : 'Set up MFA'}
       >
@@ -355,6 +359,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
               onClick={() => {
                 setMfaOpen(false);
                 setShowBackupCodes(false);
+                setDisableWithBackup(false);
               }}
             >
               Done
@@ -386,20 +391,41 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                 </div>
               </div>
             )}
-            <Field label="6-digit code from authenticator">
+            <Field label={profile?.mfaEnabled && disableWithBackup ? 'Backup code' : '6-digit code from authenticator'}>
               <div className="relative">
                 <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#88909f]" />
                 <input
                   type="text"
-                  inputMode="numeric"
-                  maxLength={6}
+                  inputMode={profile?.mfaEnabled && disableWithBackup ? 'text' : 'numeric'}
+                  maxLength={profile?.mfaEnabled && disableWithBackup ? 12 : 6}
                   className={inputCls + ' pl-11 font-mono tracking-widest text-center text-lg'}
                   value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="000000"
+                  onChange={(e) =>
+                    setMfaCode(
+                      profile?.mfaEnabled && disableWithBackup
+                        ? e.target.value.toUpperCase()
+                        : e.target.value.replace(/\D/g, ''),
+                    )
+                  }
+                  placeholder={profile?.mfaEnabled && disableWithBackup ? 'XXXX-XXXX' : '000000'}
                 />
               </div>
             </Field>
+            {profile?.mfaEnabled && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDisableWithBackup((b) => !b);
+                    setMfaCode('');
+                    setMfaError('');
+                  }}
+                  className="text-xs font-bold text-[#0051ae]"
+                >
+                  {disableWithBackup ? 'Use authenticator code' : 'Lost device? Use a backup code'}
+                </button>
+              </div>
+            )}
             {mfaError && (
               <p className="text-xs font-bold text-red-600 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4" /> {mfaError}
@@ -408,7 +434,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
             {mfaSuccess && <p className="text-xs font-bold text-emerald-600">{mfaSuccess}</p>}
             <button
               type="button"
-              disabled={savingMfa || mfaCode.length !== 6}
+              disabled={savingMfa || (profile?.mfaEnabled && disableWithBackup ? mfaCode.trim().length < 8 : mfaCode.length !== 6)}
               className={btnPrimary + ' w-full'}
               onClick={async () => {
                 if (!user) return;
@@ -416,10 +442,18 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                 setSavingMfa(true);
                 try {
                   if (profile?.mfaEnabled) {
-                    const ok = await verifyTOTP(mfaCode, profile.mfaSecret || '');
-                    if (!ok) return setMfaError('Invalid code.');
+                    if (disableWithBackup) {
+                      const res = await redeemBackupCode(mfaCode, profile.mfaBackupCodes || []);
+                      if (!res.ok) return setMfaError('Invalid backup code.');
+                    } else {
+                      const ok = await verifyTOTP(mfaCode, profile.mfaSecret || '');
+                      if (!ok) return setMfaError('Invalid code.');
+                    }
                     await updateUserProfileMfa(user.uid, false);
-                    setProfile((p) => (p ? { ...p, mfaEnabled: false, mfaSecret: '' } : p));
+                    localStorage.removeItem(`mfa_verified_${user.uid}`);
+                    setProfile((p) => (p ? { ...p, mfaEnabled: false, mfaSecret: '', mfaBackupCodes: [] } : p));
+                    setDisableWithBackup(false);
+                    setMfaCode('');
                     setMfaSuccess('MFA disabled.');
                   } else {
                     const ok = await verifyTOTP(mfaCode, mfaSecret);
@@ -428,10 +462,12 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                     const hashes = await Promise.all(codes.map(hashBackupCode));
                     await updateUserProfileMfa(user.uid, true, mfaSecret, hashes);
                     localStorage.setItem(`mfa_verified_${user.uid}`, 'true');
-                    setProfile((p) => (p ? { ...p, mfaEnabled: true, mfaSecret } : p));
+                    setProfile((p) => (p ? { ...p, mfaEnabled: true, mfaSecret, mfaBackupCodes: hashes } : p));
                     setBackupCodes(codes);
                     setShowBackupCodes(true);
                   }
+                } catch {
+                  setMfaError('Could not update MFA right now. Please try again.');
                 } finally {
                   setSavingMfa(false);
                 }
