@@ -11,9 +11,9 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:38 EST / 2026-12-21 12:38 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:57 EST / 2026-12-21 12:57 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
-+ ║  │ Branch Context: main-dev ahead (#55 MFA fix)                         │  ║
++ ║  │ Branch Context: main-dev / main synced                               │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
 + ║  └──────────────────────────────────────────────────────────────────────┘  ║
 + ╚════════════════════════════════════════════════════════════════════════════╝
@@ -35,7 +35,7 @@
 | :---: | :--- | :--- | :--- | :--- |
 | <span style="color:#0051ae;font-weight:bold;">📌 🎯 (Active)</span> | **<span style="color:#0051ae;">#16 (Highest)</span>** | **Investigate medication max 24h capacity limits & unit scale validation** | 🟢 **Ready to Implement** | `LibraryView.tsx`, `LogEditor.tsx`, `meds.ts` |
 | ✅ | **#14 (Completed)** | IP Security Log (Blaze + $1 spend cap) & MFA QR code parity | ✅ **CLOSED (2026-12-20 23:19 EST)** | `ProfileView.tsx`, `functions/index.js` (`v1.2.0`) |
-| 🐛 | **[#55](https://github.com/genidma/kc-spineguard/issues/55) (Child of `#14`)** | Keep MFA enabled on backup-code login, warn remaining count, allow backup-code disable | 🟡 Staged on `main-dev` (awaiting promote to `main` & testing) | `App.tsx`, `ProfileView.tsx`, `mfa.ts`, `totp.ts` |
+| 🐛 | **[#55](https://github.com/genidma/kc-spineguard/issues/55) (Child of `#14`)** | Keep MFA enabled on backup-code login, warn remaining count, allow backup-code disable | 🟢 Closed Candidate (on `main` · PR `#56` & re-enroll fix) | `App.tsx`, `ProfileView.tsx`, `mfa.ts`, `profileService.ts`, `totp.ts` |
 | ✅ | **#23 (Completed)** | Automate Cloud Functions deployment via GitHub Actions | ✅ **CLOSED (2026-12-20 22:58 EST)** | `.github/workflows/firebase-hosting-merge.yml` (`v1.2.0`) |
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
@@ -47,18 +47,18 @@
 | 4️⃣ | **#9 (High)** | 3D anatomical body map with pinpoint pain & clinical agent supervision | 💡 Queued | Profile 3D Body Map, Multi-Agent Engine |
 | 5️⃣ | **#3 (Medium)** | Multi-factor authentication (MFA) server-side enforcement (Identity Platform token lock) | 🟡 Backlog | Firebase Identity Platform / Functions |
 | 6️⃣ | **#10 (Completed)** | Trends: Stretch (adaptive time grouping + Daily Stretches breakdown) | 🟢 Closed Candidate | TrendsView (`src/components/TrendsView.tsx`) |
-| 💡 | **[#33](https://github.com/genidma/kc-spineguard/issues/33)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | 🟢 Closed Candidate (on `main` · PR `#40`, `#51`) | `TrendsView.tsx`, `painMgmt.ts` |
+| ✅ | **[#33](https://github.com/genidma/kc-spineguard/issues/33) (Completed)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | ✅ **CLOSED (2026-12-21 · PR `#40`, `#51`)** | `TrendsView.tsx`, `painMgmt.ts` |
 | ✅ | **[#34](https://github.com/genidma/kc-spineguard/issues/34) (Completed)** | Pain breakdown (`Pain patterns & body map`), intraday `1d`–`3d` & visual pain-over-time | ✅ **CLOSED (2026-12-21 · PR `#41`)** | `TrendsView.tsx`, `PainBodyHeatmap.tsx`, `pain.ts` |
-| 💡 | **[#35](https://github.com/genidma/kc-spineguard/issues/35)** | Mood tags breakdown, semantic color scheme & cascading dot overlay | 🟢 Closed Candidate (on `main` · PR `#39`, `#53`) | `TrendsView.tsx`, `mood.ts` |
+| ✅ | **[#35](https://github.com/genidma/kc-spineguard/issues/35) (Completed)** | Mood tags breakdown, semantic color scheme & cascading dot overlay | ✅ **CLOSED (2026-12-21 · PR `#39`, `#53`)** | `TrendsView.tsx`, `mood.ts` |
 | ✅ | **[#36](https://github.com/genidma/kc-spineguard/issues/36) (Completed)** | Stretch Trends follow-up (`painBefore`/`painAfter` delta, multi-day) | ✅ **CLOSED (2026-12-21 · PR `#42`)** | `TrendsView.tsx`, `LogEditor.tsx`, `stretch.ts` |
 | ⏳ | **[#46](https://github.com/genidma/kc-spineguard/issues/46)** | Fall Trends enhancements (`FallData.location`, cause/location/injury breakdown, chart markers) | ⏳ Deferred | `TrendsView.tsx`, `logMeta.ts` |
 | 📉 | **[#47](https://github.com/genidma/kc-spineguard/issues/47)** | Pain-medication analytics (`reliefAfter`, `dose` vs `maxDailyDose`, per-med/`kind`, overrides, `scheduleTimes`; excludes non-pain meds per `#20`) | 📉 Deprioritized | `TrendsView.tsx`, `meds.ts` |
 | 🅿️ | **[#48](https://github.com/genidma/kc-spineguard/issues/48)** | Profile goal reference lines (`stretchMinutesPerDay`, `postureChecksPerDay`) | 🅿️ Parked / Later | `TrendsView.tsx`, `Settings['goals']` |
 | 🅿️ | **[#49](https://github.com/genidma/kc-spineguard/issues/49)** | Medical profile context (`affectedSide`, `onsetDate`) in Trends | 🅿️ Parked / Later | `TrendsView.tsx`, `PainBodyHeatmap.tsx` |
 | 🅿️ | **[#21](https://github.com/genidma/kc-spineguard/issues/21)** | Posture data not coming up in Trends | 🅿️ Parked / Later | `TrendsView.tsx` (scope documented in `#21`) |
-| 7️⃣ | **#5 (Under Review)** | Mood & cognition intraday points & 1–5 emoji labels | 🟡 Under Review | Closed candidate pending user testing |
+| ✅ | **[#5](https://github.com/genidma/kc-spineguard/issues/5) (Completed)** | Mood & cognition intraday points & 1–5 emoji labels | ✅ **CLOSED (2026-12-21 · 3/3 Zero Open)** | `TodayView.tsx`, `HistoryView.tsx`, `TrendsView.tsx` |
 | 8️⃣ | **#6 (Completed) & #8 (Review)** | Deep flat-foot squat & auto-log completed; sequential 90° motion review | ✅ **#6 CLOSED** / 🟢 **#8 Ready** | `src/components/StretchVisual.tsx`, Library |
-| 9️⃣ | **#1 (Linked to #14)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | 🟢 Closed Candidate (Blaze + `logUserIP` live in `v1.2.0`) | Cloud Functions (`logUserIP`) on Blaze |
+| ✅ | **[#1](https://github.com/genidma/kc-spineguard/issues/1) (Completed)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | ✅ **CLOSED (2026-12-21 · `v1.2.0`)** | Cloud Functions (`logUserIP`) on Blaze |
 | 🏆 | **#12 (Completed)** | Open Source Preparation: Public visibility switch, MIT License & audit sign-off | ✅ **COMPLETED WIN (2026-11-14 16:52 EST / 21:52 UTC)** | GitHub repo public |
 
 ---

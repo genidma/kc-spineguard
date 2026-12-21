@@ -1,5 +1,6 @@
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase/index';
+import { buildMfaUpdatePayload } from './mfa';
 
 export interface UserProfile {
   uid: string;
@@ -35,18 +36,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile> {
 export async function updateUserProfileMfa(userId: string, enabled: boolean, secret?: string, backupCodes?: string[]) {
   const docRef = doc(db, COLLECTION, userId);
   try {
-    const updates: any = {
-      mfaEnabled: enabled
-    };
-    if (secret !== undefined) {
-      updates.mfaSecret = secret;
-    }
-    if (backupCodes !== undefined) {
-      updates.mfaBackupCodes = backupCodes;
-    } else if (!enabled) {
-      updates.mfaBackupCodes = [];
-      updates.mfaSecret = '';
-    }
+    const updates = buildMfaUpdatePayload(enabled, secret, backupCodes);
     await setDoc(docRef, updates, { merge: true });
   } catch (error) {
     console.error('Error updating MFA in profile:', error);
