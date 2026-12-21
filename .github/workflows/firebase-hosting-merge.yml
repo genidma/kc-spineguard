@@ -55,8 +55,9 @@ jobs:
         env:
           FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KC_SPINEGUARD }}
         run: |
+          npm install -g firebase-tools
           SA_FILE="$(mktemp)"
           trap 'rm -f "$SA_FILE"' EXIT
           printf '%s' "$FIREBASE_SA_JSON" > "$SA_FILE"
-          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools deploy --only functions --project kc-spineguard --force
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" firebase deploy --only functions --project kc-spineguard --force
 
