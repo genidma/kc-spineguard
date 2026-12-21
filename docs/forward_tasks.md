@@ -11,9 +11,9 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-21 06:21 EST / 2026-12-21 11:21 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 06:57 EST / 2026-12-21 11:57 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
-+ ║  │ Branch Context: main-dev / main synced                               │  ║
++ ║  │ Branch Context: main-dev ahead (v1.2.1-draft)                        │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
 + ║  └──────────────────────────────────────────────────────────────────────┘  ║
 + ╚════════════════════════════════════════════════════════════════════════════╝
@@ -25,7 +25,7 @@
 ```
 
 > [!IMPORTANT]
-> **v1.2.0 Released:** The `v1.2.0` release has been tagged and published on GitHub at [v1.2.0 Release](https://github.com/genidma/kc-spineguard/releases/tag/v1.2.0) (closing `#14` & `#23`).
+> **v1.2.0 Released · v1.2.1 Draft Opened:** The `v1.2.0` release is published on GitHub at [v1.2.0 Release](https://github.com/genidma/kc-spineguard/releases/tag/v1.2.0) (closing `#14` & `#23`). Upcoming Trends analytics & card-ordering notes are tracked in [v1.2.1-draft.md](release_notes/v1.2.1-draft.md).
 
 ---
 
@@ -53,13 +53,14 @@
 | ⏸️ | **[#21](https://github.com/genidma/kc-spineguard/issues/21)** | Posture data not coming up in Trends | ⏸️ Parked / Later | `TrendsView.tsx` (empty body parked) |
 | 7️⃣ | **#5 (Under Review)** | Mood & cognition intraday points & 1–5 emoji labels | 🟡 Under Review | Closed candidate pending user testing |
 | 8️⃣ | **#6 (Completed) & #8 (Review)** | Deep flat-foot squat & auto-log completed; sequential 90° motion review | ✅ **#6 CLOSED** / 🟢 **#8 Ready** | `src/components/StretchVisual.tsx`, Library |
-| 9️⃣ | **#1 (Linked to #14)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | ⏸️ On Hold | Cloud Functions (`logUserIP`) on Blaze |
+| 9️⃣ | **#1 (Linked to #14)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | 🟢 Closed Candidate (Blaze + `logUserIP` live in `v1.2.0`) | Cloud Functions (`logUserIP`) on Blaze |
 | 🏆 | **#12 (Completed)** | Open Source Preparation: Public visibility switch, MIT License & audit sign-off | ✅ **COMPLETED WIN (2026-11-14 16:52 EST / 21:52 UTC)** | GitHub repo public |
 
 ---
 
 ### 🏆 Recently Completed Milestones
 
+- [x] **v1.2.1-Draft: Trends Analytics Wave & Card Ergonomics (`#7`, `#33`–`#36`)**: Shipped Cognition redesign + Med overlay (PR `#38`), Mood tags & cross-domain correlations (PR `#39`), non-med Pain relief analytics (PR `#40`), Pain breakdown + intraday `1d`–`3d` + posterior 2D SVG body heatmap (PR `#41`), Stretch pre/post pain delta + multi-day breakdown (PR `#42`), and Trends card reordering (PR `#44`, `fdf210c`), passing `35/35` unit tests (`8/8` files); opened draft release notes in `docs/release_notes/v1.2.1-draft.md` at **December 21, 2026 — 6:57 AM EST / 11:57 UTC**.
 - [x] **Live Security Audit & KC Rhythm Parity Analysis (Issue #1, #3, #14)**: Verified live endpoint contrast (`kc-rhythm` 401 active vs. `kc-spineguard` 404 undeployed). Clarified task split between immediate client QR code UI (#14), Blaze Cloud Function deployment (#1), and long-term Identity Platform token gating (#3) at **November 25, 2026 — 6:06 PM EST / 23:06 UTC**.
 
 - [x] **Automated Stretch Hold Logging (Issue #6)**: Implemented instant auto-logging to Firestore (`History` and `Trends`) upon timer countdown completion with visual emerald confirmation badge, merged via PR #18 into `main-dev` and fast-forwarded to `main` at **November 14, 2026 — 7:13 PM EST / 00:13 UTC** (`6ba2998`).
@@ -71,11 +72,6 @@
 - [x] **Personal Profile Showcase ([genidma/genidma#4](https://github.com/genidma/genidma/issues/4))**: Showcased `kc-spineguard` on `@genidma` personal GitHub profile README with Today recovery dashboard and Asian squat / Malasana kinematic timer screenshots (`fd095b6`) at **November 14, 2026 — 5:06 PM EST / 22:06 UTC**.
 - [x] **v1.1.0-Cycle: Issue #12 (Open Source Release & Public Visibility Switch)**: Transitioned repository visibility from Private to **PUBLIC** on GitHub with standard MIT License (2026, `genidma`), hardened `.gitignore`, and dual-agent security audit sign-off at **November 14, 2026 — 4:52 PM EST / 21:52 UTC** (`3b30365`) 🌐🎉🏆
 - [x] **v1.1.0 Production Release Cut**: Official release tagged with high-res Playwright screenshots, automated visual walkthrough, and full changelog ([v1.1.0](https://github.com/genidma/kc-spineguard/releases/tag/v1.1.0)) ✅
-
----
-
-### 🏆 Recently Completed Milestones
-
 - [x] **v1.1.0-Cycle: Issue #8 & #6 (Sequential Motion $\to$ Slow 90° Calculus Camera Orbit/Tilt & Deep Hip Joint)**: Full step-synced motion followed by slow $0^\circ \to -12^\circ \to 90^\circ$ camera orbit/tilt & stretch-zone zoom for Malasana and Seated Spinal Twist, plus $>138^\circ$ ball-and-socket hip flexion for Knee-to-Chest (`Argon High` & `gemini-3.8-flash-low`) ✅
 - [x] **v1.1.0-Cycle: Issue #6 (Deep Flat-Foot Squat / Malasana)**: Added clinical Malasana stretch with 30s hold and step-by-step form guidance (`75eebe5`) ✅
 - [x] **v1.1.0-Cycle: Issue #5 (Mood & Cognition Intraday Points & Emojis)**: Numerical 1–5 labels under emojis in modal and exact matching emojis on Trends Y-axis (`7377bd8`, `278ca6f`) ✅
@@ -141,7 +137,7 @@
 ## 📌 Initiative Metadata & Lineage
 
 - **Initiative:** `kc-spineguard` Production Release & Lifecycle Roadmap
-- **Status:** Active (v1.1.0 Released)
+- **Status:** Active (v1.2.0 Released · v1.2.1 Draft)
 - **Repository:** `genidma/kc-spineguard`
 - **Production URL:** [https://kc-spineguard.web.app](https://kc-spineguard.web.app)
-- **Active Release:** [v1.1.0](https://github.com/genidma/kc-spineguard/releases/tag/v1.1.0)
+- **Active Release:** [v1.2.0](https://github.com/genidma/kc-spineguard/releases/tag/v1.2.0) · **Draft:** [v1.2.1-draft.md](release_notes/v1.2.1-draft.md)
