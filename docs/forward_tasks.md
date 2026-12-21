@@ -11,7 +11,7 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:11 EST / 2026-12-21 12:11 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:15 EST / 2026-12-21 12:15 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
 + ║  │ Branch Context: main-dev ahead (v1.2.1-draft)                        │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
@@ -46,9 +46,9 @@
 | 4️⃣ | **#9 (High)** | 3D anatomical body map with pinpoint pain & clinical agent supervision | 💡 Queued | Profile 3D Body Map, Multi-Agent Engine |
 | 5️⃣ | **#3 (Medium)** | Multi-factor authentication (MFA) server-side enforcement (Identity Platform token lock) | 🟡 Backlog | Firebase Identity Platform / Functions |
 | 6️⃣ | **#10 (Completed)** | Trends: Stretch (adaptive time grouping + Daily Stretches breakdown) | 🟢 Closed Candidate | TrendsView (`src/components/TrendsView.tsx`) |
-| 💡 | **[#33](https://github.com/genidma/kc-spineguard/issues/33)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | 🟢 Closed Candidate (on `main` · PR `#40`) | `TrendsView.tsx`, `painMgmt.ts` |
+| 💡 | **[#33](https://github.com/genidma/kc-spineguard/issues/33)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | 🟡 Staged on `main-dev` (`By relief` default tweak · PR `#51`, awaiting `main` promote & closure) | `TrendsView.tsx`, `painMgmt.ts` |
 | ✅ | **[#34](https://github.com/genidma/kc-spineguard/issues/34) (Completed)** | Pain breakdown (`Pain patterns & body map`), intraday `1d`–`3d` & visual pain-over-time | ✅ **CLOSED (2026-12-21 · PR `#41`)** | `TrendsView.tsx`, `PainBodyHeatmap.tsx`, `pain.ts` |
-| 💡 | **[#35](https://github.com/genidma/kc-spineguard/issues/35)** | Mood `tags` breakdown & correlation | 🟢 Closed Candidate (on `main` · PR `#39`) | `TrendsView.tsx`, `mood.ts` |
+| 💡 | **[#35](https://github.com/genidma/kc-spineguard/issues/35)** | Mood tags breakdown, semantic color scheme & cascading dot overlay | 🟡 In Progress (Phase 1 on `main` · PR `#39`; Phase 2 queued) | `TrendsView.tsx`, `mood.ts` |
 | ✅ | **[#36](https://github.com/genidma/kc-spineguard/issues/36) (Completed)** | Stretch Trends follow-up (`painBefore`/`painAfter` delta, multi-day) | ✅ **CLOSED (2026-12-21 · PR `#42`)** | `TrendsView.tsx`, `LogEditor.tsx`, `stretch.ts` |
 | ⏳ | **[#46](https://github.com/genidma/kc-spineguard/issues/46)** | Fall Trends enhancements (`FallData.location`, cause/location/injury breakdown, chart markers) | ⏳ Deferred | `TrendsView.tsx`, `logMeta.ts` |
 | 📉 | **[#47](https://github.com/genidma/kc-spineguard/issues/47)** | Pain-medication analytics (`reliefAfter`, `dose` vs `maxDailyDose`, per-med/`kind`, overrides, `scheduleTimes`; excludes non-pain meds per `#20`) | 📉 Deprioritized | `TrendsView.tsx`, `meds.ts` |
