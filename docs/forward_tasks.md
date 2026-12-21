@@ -11,7 +11,7 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-21 06:57 EST / 2026-12-21 11:57 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-21 07:11 EST / 2026-12-21 12:11 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
 + ║  │ Branch Context: main-dev ahead (v1.2.1-draft)                        │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
@@ -39,7 +39,7 @@
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
 | 🔏 | **Commit Verification** | Configure SSH commit signing for verified badges (Key title in notes) | ✅ **COMPLETED (2026-11-14 17:18 EST)** | Cloud git config / GitHub keys (`1decf1b`) |
-| 🥇 | **#7 (High)** | Redesign cognition tracker & trends (memory metric & brain fog scale; incl. med-to-cognition overlay) | 🟢 Closed Candidate (on `main` · PR `#38`) | LogEditor, TrendsView (relates to #5) |
+| 🥇 | **[#7](https://github.com/genidma/kc-spineguard/issues/7) (Completed)** | Redesign cognition tracker & trends (memory metric & brain fog scale; incl. med-to-cognition overlay) | ✅ **CLOSED (2026-12-21 · PR `#38`)** | LogEditor, TrendsView (relates to #5) |
 | 🌐 | **Personal Repo Showcase** | Showcase `kc-spineguard` with Today Dashboard & Asian Squat screenshots ([genidma/genidma#4](https://github.com/genidma/genidma/issues/4)) | ✅ **COMPLETED (2026-11-14 17:06 EST)** | `genidma/genidma` profile README (`fd095b6`) |
 | 🥈 | **#13 (Completed)** | Add exercise ball as an ergonomic aid under Log Posture | ✅ **COMPLETED (2026-11-14 18:53 EST)** | PR #17 merged (`3adf624`) |
 | 🥉 | **#2 (High)** | Track logged weight against height & gender ratio (BMI / IBW) | 🟡 Backlog | Profile, Weight Log & Trends View |
@@ -47,10 +47,14 @@
 | 5️⃣ | **#3 (Medium)** | Multi-factor authentication (MFA) server-side enforcement (Identity Platform token lock) | 🟡 Backlog | Firebase Identity Platform / Functions |
 | 6️⃣ | **#10 (Completed)** | Trends: Stretch (adaptive time grouping + Daily Stretches breakdown) | 🟢 Closed Candidate | TrendsView (`src/components/TrendsView.tsx`) |
 | 💡 | **[#33](https://github.com/genidma/kc-spineguard/issues/33)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | 🟢 Closed Candidate (on `main` · PR `#40`) | `TrendsView.tsx`, `painMgmt.ts` |
-| 💡 | **[#34](https://github.com/genidma/kc-spineguard/issues/34)** | Pain breakdown, intraday `1d`–`3d` & visual pain-over-time | 🟢 Closed Candidate (on `main` · PR `#41`) | `TrendsView.tsx`, `PainBodyHeatmap.tsx`, `pain.ts` |
+| ✅ | **[#34](https://github.com/genidma/kc-spineguard/issues/34) (Completed)** | Pain breakdown (`Pain patterns & body map`), intraday `1d`–`3d` & visual pain-over-time | ✅ **CLOSED (2026-12-21 · PR `#41`)** | `TrendsView.tsx`, `PainBodyHeatmap.tsx`, `pain.ts` |
 | 💡 | **[#35](https://github.com/genidma/kc-spineguard/issues/35)** | Mood `tags` breakdown & correlation | 🟢 Closed Candidate (on `main` · PR `#39`) | `TrendsView.tsx`, `mood.ts` |
-| 💡 | **[#36](https://github.com/genidma/kc-spineguard/issues/36)** | Stretch Trends follow-up (`painBefore`/`painAfter` delta, multi-day) | 🟢 Closed Candidate (on `main` · PR `#42`) | `TrendsView.tsx`, `LogEditor.tsx`, `stretch.ts` |
-| ⏸️ | **[#21](https://github.com/genidma/kc-spineguard/issues/21)** | Posture data not coming up in Trends | ⏸️ Parked / Later | `TrendsView.tsx` (empty body parked) |
+| ✅ | **[#36](https://github.com/genidma/kc-spineguard/issues/36) (Completed)** | Stretch Trends follow-up (`painBefore`/`painAfter` delta, multi-day) | ✅ **CLOSED (2026-12-21 · PR `#42`)** | `TrendsView.tsx`, `LogEditor.tsx`, `stretch.ts` |
+| ⏳ | **[#46](https://github.com/genidma/kc-spineguard/issues/46)** | Fall Trends enhancements (`FallData.location`, cause/location/injury breakdown, chart markers) | ⏳ Deferred | `TrendsView.tsx`, `logMeta.ts` |
+| 📉 | **[#47](https://github.com/genidma/kc-spineguard/issues/47)** | Pain-medication analytics (`reliefAfter`, `dose` vs `maxDailyDose`, per-med/`kind`, overrides, `scheduleTimes`; excludes non-pain meds per `#20`) | 📉 Deprioritized | `TrendsView.tsx`, `meds.ts` |
+| 🅿️ | **[#48](https://github.com/genidma/kc-spineguard/issues/48)** | Profile goal reference lines (`stretchMinutesPerDay`, `postureChecksPerDay`) | 🅿️ Parked / Later | `TrendsView.tsx`, `Settings['goals']` |
+| 🅿️ | **[#49](https://github.com/genidma/kc-spineguard/issues/49)** | Medical profile context (`affectedSide`, `onsetDate`) in Trends | 🅿️ Parked / Later | `TrendsView.tsx`, `PainBodyHeatmap.tsx` |
+| 🅿️ | **[#21](https://github.com/genidma/kc-spineguard/issues/21)** | Posture data not coming up in Trends | 🅿️ Parked / Later | `TrendsView.tsx` (scope documented in `#21`) |
 | 7️⃣ | **#5 (Under Review)** | Mood & cognition intraday points & 1–5 emoji labels | 🟡 Under Review | Closed candidate pending user testing |
 | 8️⃣ | **#6 (Completed) & #8 (Review)** | Deep flat-foot squat & auto-log completed; sequential 90° motion review | ✅ **#6 CLOSED** / 🟢 **#8 Ready** | `src/components/StretchVisual.tsx`, Library |
 | 9️⃣ | **#1 (Linked to #14)** | Upgrade to Blaze plan & deploy Cloud Function `logUserIP` (Unblocks #14) | 🟢 Closed Candidate (Blaze + `logUserIP` live in `v1.2.0`) | Cloud Functions (`logUserIP`) on Blaze |
@@ -95,7 +99,7 @@
 ### 2. #7 — Redesign Cognition Tracker & Trends
 - **In-Issue Search String ➡️ :** `'[COGNITION-REDESIGN]'`
 - **Assignee:** `@genidma` (Lead) / `AGY` (Antigravity)
-- **Status:** 🟢 Implemented on `main` (Closed Candidate — PR `#38`, awaiting review)
+- **Status:** ✅ Closed (2026-12-21 · PR `#38`, `4/4` Zero Open)
 - **Key Deliverables:**
   - Add missing `memory` line to Trends chart
   - Address scale inversion dilemma for brain fog (clear vs foggy polarity)
