@@ -315,7 +315,7 @@ export function TrendsView() {
   const { logs, settings, meds, ensureRange } = useAppData();
   const [days, setDays] = useState<Range>(30);
   const [cogMedFilter, setCogMedFilter] = useState<MedOverlayFilter>('off');
-  const [painMgmtView, setPainMgmtView] = useState<'sessions' | 'effectiveness'>('sessions');
+  const [painMgmtView, setPainMgmtView] = useState<'effectiveness' | 'sessions'>('effectiveness');
 
   useEffect(() => {
     ensureRange(days);
@@ -1097,8 +1097,8 @@ export function TrendsView() {
                     <div className="flex rounded-full border border-[#e4e8f0] dark:border-gray-700 p-0.5 bg-[#f0f4fc]/70 dark:bg-gray-800">
                       {(
                         [
-                          { value: 'sessions', label: 'By sessions' },
                           { value: 'effectiveness', label: 'By relief' },
+                          { value: 'sessions', label: 'By sessions' },
                         ] as const
                       ).map((opt) => (
                         <button
