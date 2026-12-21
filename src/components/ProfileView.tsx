@@ -454,6 +454,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                     setProfile((p) => (p ? { ...p, mfaEnabled: false, mfaSecret: '', mfaBackupCodes: [] } : p));
                     setDisableWithBackup(false);
                     setMfaCode('');
+                    setMfaSecret(generateSecret());
                     setMfaSuccess('MFA disabled.');
                   } else {
                     const ok = await verifyTOTP(mfaCode, mfaSecret);
@@ -463,6 +464,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                     await updateUserProfileMfa(user.uid, true, mfaSecret, hashes);
                     localStorage.setItem(`mfa_verified_${user.uid}`, 'true');
                     setProfile((p) => (p ? { ...p, mfaEnabled: true, mfaSecret, mfaBackupCodes: hashes } : p));
+                    setMfaCode('');
                     setBackupCodes(codes);
                     setShowBackupCodes(true);
                   }

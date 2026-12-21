@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redeemBackupCode } from './mfa';
+import { buildMfaUpdatePayload, redeemBackupCode } from './mfa';
 import { hashBackupCode } from './totp';
 
 describe('redeemBackupCode', () => {
@@ -65,5 +65,29 @@ describe('redeemBackupCode', () => {
       expect(await redeemBackupCode('ABCD-1234', first.remainingHashes)).toEqual({ ok: false });
     }
     expect(stored).toEqual([h1]);
+  });
+});
+
+describe('buildMfaUpdatePayload', () => {
+  it('preserves mfaSecret when redeeming a backup code (secret omitted)', () => {
+    const payload = buildMfaUpdatePayload(true, undefined, ['h2']);
+    expect(payload).toEqual({ mfaEnabled: true, mfaBackupCodes: ['h2'] });
+    expect('mfaSecret' in payload).toBe(false);
+  });
+
+  it('clears mfaSecret and mfaBackupCodes when disabling MFA intentionally', () => {
+    expect(buildMfaUpdatePayload(false)).toEqual({
+      mfaEnabled: false,
+      mfaSecret: '',
+      mfaBackupCodes: [],
+    });
+  });
+
+  it('sets mfaEnabled, mfaSecret, and mfaBackupCodes when enabling MFA', () => {
+    expect(buildMfaUpdatePayload(true, 'SECRET123', ['h1', 'h2'])).toEqual({
+      mfaEnabled: true,
+      mfaSecret: 'SECRET123',
+      mfaBackupCodes: ['h1', 'h2'],
+    });
   });
 });

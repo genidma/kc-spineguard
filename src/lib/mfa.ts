@@ -42,3 +42,32 @@ export async function redeemBackupCode(
     remainingCount: remainingHashes.length,
   };
 }
+
+export interface MfaUpdatePayload {
+  mfaEnabled: boolean;
+  mfaSecret?: string;
+  mfaBackupCodes?: string[];
+}
+
+/**
+ * Builds the Firestore merge payload for MFA profile updates.
+ * - Preserves `mfaSecret` when `secret` is `undefined` (e.g. backup-code login).
+ * - Clears both `mfaSecret` and `mfaBackupCodes` when disabling without explicit backup codes.
+ */
+export function buildMfaUpdatePayload(
+  enabled: boolean,
+  secret?: string,
+  backupCodes?: string[],
+): MfaUpdatePayload {
+  const payload: MfaUpdatePayload = { mfaEnabled: enabled };
+  if (secret !== undefined) {
+    payload.mfaSecret = secret;
+  }
+  if (backupCodes !== undefined) {
+    payload.mfaBackupCodes = backupCodes;
+  } else if (!enabled) {
+    payload.mfaBackupCodes = [];
+    payload.mfaSecret = '';
+  }
+  return payload;
+}
