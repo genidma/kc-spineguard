@@ -363,14 +363,28 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
         ) : (
           <div className="space-y-4">
             {!profile?.mfaEnabled && (
-              <>
-                <p className="text-sm text-[#424753] dark:text-gray-300">
-                  Add this secret key to your authenticator app (Google Authenticator, 1Password, Authy):
+              <div className="flex flex-col items-center gap-4">
+                <p className="text-sm text-[#424753] dark:text-gray-300 text-center">
+                  Scan this QR code with your authenticator app (Google Authenticator, 1Password, Authy):
                 </p>
-                <div className="bg-[#f0f4fc] dark:bg-gray-700 p-3 rounded-xl font-mono font-bold text-center tracking-widest select-all">
-                  {mfaSecret}
+                <div className="bg-white p-2 rounded-2xl border border-[#e4e8f0] dark:border-gray-600">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                      `otpauth://totp/KC-SPINEGUARD:${user?.email || 'User'}?secret=${mfaSecret}&issuer=KC-SPINEGUARD`
+                    )}`}
+                    alt="Scan this QR code in your authenticator app"
+                    className="w-48 h-48 block"
+                  />
                 </div>
-              </>
+                <div className="text-center w-full">
+                  <span className="block text-[10px] font-bold text-[#424753] dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                    Secret Key (Manual Entry)
+                  </span>
+                  <code className="inline-block text-xs font-mono select-all bg-[#f0f4fc] dark:bg-gray-700 px-3 py-1.5 rounded-lg border border-[#e4e8f0] dark:border-gray-600 text-[#0051ae] dark:text-[#58a6ff] tracking-wider font-bold">
+                    {mfaSecret.match(/.{1,4}/g)?.join(' ') || mfaSecret}
+                  </code>
+                </div>
+              </div>
             )}
             <Field label="6-digit code from authenticator">
               <div className="relative">
