@@ -9,10 +9,21 @@ export interface MoodPoint {
   tags: string[];
 }
 
+export type MoodTagTone = 'uplifting' | 'lowEnergy' | 'strained' | 'other';
+
+export interface MoodCascadeDot {
+  tag: string;
+  label: string;
+  color: string;
+  tone: MoodTagTone;
+  offsetIndex: number;
+}
+
 export interface MoodTagStat {
   tag: string;
   label: string;
   color: string;
+  tone: MoodTagTone;
   count: number;
   sharePct: number;
   uniqueDays: number;
@@ -30,23 +41,109 @@ export interface MoodTagSummary {
   tags: MoodTagStat[];
 }
 
-export function getMoodTagColor(tag: string): string {
+export const MOOD_TAG_LEGEND: ReadonlyArray<{
+  tone: MoodTagTone;
+  label: string;
+  color: string;
+  sample: string;
+}> = [
+  { tone: 'uplifting', label: 'Uplifting', color: '#059669', sample: 'Grateful, Hopeful, Calm' },
+  { tone: 'lowEnergy', label: 'Low energy', color: '#d97706', sample: 'Tired, Low' },
+  { tone: 'strained', label: 'Strained', color: '#e11d48', sample: 'Anxious, Irritable, Frustrated, Overwhelmed' },
+];
+
+const TONE_ORDER: Record<MoodTagTone, number> = {
+  uplifting: 0,
+  lowEnergy: 1,
+  strained: 2,
+  other: 3,
+};
+
+const CANONICAL_TAG_ORDER: Record<string, number> = {
+  grateful: 0,
+  hopeful: 1,
+  calm: 2,
+  tired: 3,
+  low: 4,
+  anxious: 5,
+  irritable: 6,
+  frustrated: 7,
+  overwhelmed: 8,
+};
+
+export function getMoodTagTone(tag: string): MoodTagTone {
   switch (tag) {
-    case 'calm':
-    case 'hopeful':
     case 'grateful':
-      return '#059669'; // emerald
+    case 'hopeful':
+    case 'calm':
+      return 'uplifting';
     case 'tired':
-      return '#d97706'; // amber
-    case 'anxious':
     case 'low':
+      return 'lowEnergy';
+    case 'anxious':
     case 'irritable':
     case 'frustrated':
     case 'overwhelmed':
-      return '#e11d48'; // rose
+      return 'strained';
     default:
-      return '#4f46e5'; // indigo
+      return 'other';
   }
+}
+
+export function getMoodTagColor(tag: string): string {
+  switch (tag) {
+    case 'grateful':
+      return '#059669'; // emerald
+    case 'hopeful':
+      return '#16a34a'; // green
+    case 'calm':
+      return '#0d9488'; // teal
+    case 'tired':
+      return '#d97706'; // amber
+    case 'low':
+      return '#64748b'; // slate
+    case 'anxious':
+      return '#f97316'; // orange
+    case 'irritable':
+      return '#ea580c'; // deep orange
+    case 'frustrated':
+      return '#e11d48'; // rose
+    case 'overwhelmed':
+      return '#b91c1c'; // crimson
+    default:
+      return '#6366f1'; // indigo
+  }
+}
+
+export function buildMoodCascadeDots(
+  tags: string[],
+  maxDots = 4,
+): { dots: MoodCascadeDot[]; overflowCount: number } {
+  const normalized = normalizeTags(tags);
+  const sorted = normalized.slice().sort((a, b) => {
+    const toneDiff = TONE_ORDER[getMoodTagTone(a)] - TONE_ORDER[getMoodTagTone(b)];
+    if (toneDiff !== 0) return toneDiff;
+    const ordA = CANONICAL_TAG_ORDER[a] ?? Number.MAX_SAFE_INTEGER;
+    const ordB = CANONICAL_TAG_ORDER[b] ?? Number.MAX_SAFE_INTEGER;
+    if (ordA !== ordB) return ordA - ordB;
+    return a.localeCompare(b);
+  });
+
+  if (maxDots <= 0) {
+    return { dots: [], overflowCount: sorted.length };
+  }
+
+  const sliced = sorted.slice(0, maxDots);
+  return {
+    dots: sliced.map((tag, idx) => ({
+      tag,
+      label: getMoodTagLabel(tag),
+      color: getMoodTagColor(tag),
+      tone: getMoodTagTone(tag),
+      offsetIndex: idx,
+    })),
+    overflowCount: Math.max(0, sorted.length - sliced.length),
+  };
 }
 
 export function getMoodTagLabel(tag: string): string {
@@ -214,6 +311,7 @@ export function buildMoodTagStats(windowLogs: AnyLog[]): MoodTagSummary {
       tag,
       label,
       color: getMoodTagColor(tag),
+      tone: getMoodTagTone(tag),
       count: agg.count,
       sharePct: totalMoodLogs > 0 ? Math.round((agg.count / totalMoodLogs) * 100) : 0,
       uniqueDays: agg.days.size,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildMoodCascadeDots,
   buildMoodTagStats,
   buildMoodTimeline,
   getMoodTagColor,
   getMoodTagLabel,
+  getMoodTagTone,
   normalizeTags,
 } from './mood';
 import { dayKey } from './time';
@@ -31,14 +33,28 @@ const cogLog = (id: string, at: string, brainFog: number): AnyLog => ({
 });
 
 describe('mood tag helpers', () => {
-  it('maps colors and labels including custom fallback tags', () => {
-    expect(getMoodTagColor('calm')).toBe('#059669');
-    expect(getMoodTagColor('hopeful')).toBe('#059669');
+  it('maps distinct semantic colors, tones, and labels including custom fallback tags', () => {
     expect(getMoodTagColor('grateful')).toBe('#059669');
+    expect(getMoodTagColor('hopeful')).toBe('#16a34a');
+    expect(getMoodTagColor('calm')).toBe('#0d9488');
     expect(getMoodTagColor('tired')).toBe('#d97706');
-    expect(getMoodTagColor('anxious')).toBe('#e11d48');
-    expect(getMoodTagColor('overwhelmed')).toBe('#e11d48');
-    expect(getMoodTagColor('customTag')).toBe('#4f46e5');
+    expect(getMoodTagColor('low')).toBe('#64748b');
+    expect(getMoodTagColor('anxious')).toBe('#f97316');
+    expect(getMoodTagColor('irritable')).toBe('#ea580c');
+    expect(getMoodTagColor('frustrated')).toBe('#e11d48');
+    expect(getMoodTagColor('overwhelmed')).toBe('#b91c1c');
+    expect(getMoodTagColor('customTag')).toBe('#6366f1');
+
+    expect(getMoodTagTone('grateful')).toBe('uplifting');
+    expect(getMoodTagTone('hopeful')).toBe('uplifting');
+    expect(getMoodTagTone('calm')).toBe('uplifting');
+    expect(getMoodTagTone('tired')).toBe('lowEnergy');
+    expect(getMoodTagTone('low')).toBe('lowEnergy');
+    expect(getMoodTagTone('anxious')).toBe('strained');
+    expect(getMoodTagTone('irritable')).toBe('strained');
+    expect(getMoodTagTone('frustrated')).toBe('strained');
+    expect(getMoodTagTone('overwhelmed')).toBe('strained');
+    expect(getMoodTagTone('customTag')).toBe('other');
 
     expect(getMoodTagLabel('calm')).toBe('Calm');
     expect(getMoodTagLabel('restless')).toBe('Restless');
@@ -50,6 +66,29 @@ describe('mood tag helpers', () => {
     expect(normalizeTags(undefined)).toEqual([]);
     expect(normalizeTags(null)).toEqual([]);
     expect(normalizeTags(['ok', 123 as unknown as string, null as unknown as string])).toEqual(['ok']);
+  });
+
+  it('sorts cascading mini-dots deterministically by tone and enforces maxDots overflow', () => {
+    const res = buildMoodCascadeDots([
+      'overwhelmed',
+      'custom',
+      'calm',
+      'tired',
+      'grateful',
+      'calm',
+      'anxious',
+    ]);
+    expect(res.dots.map((d) => ({ tag: d.tag, tone: d.tone, offsetIndex: d.offsetIndex }))).toEqual([
+      { tag: 'grateful', tone: 'uplifting', offsetIndex: 0 },
+      { tag: 'calm', tone: 'uplifting', offsetIndex: 1 },
+      { tag: 'tired', tone: 'lowEnergy', offsetIndex: 2 },
+      { tag: 'anxious', tone: 'strained', offsetIndex: 3 },
+    ]);
+    expect(res.overflowCount).toBe(2);
+
+    expect(buildMoodCascadeDots(['calm', 'tired'], 0)).toEqual({ dots: [], overflowCount: 2 });
+    expect(buildMoodCascadeDots([])).toEqual({ dots: [], overflowCount: 0 });
+    expect(buildMoodCascadeDots(undefined as unknown as string[])).toEqual({ dots: [], overflowCount: 0 });
   });
 });
 
@@ -114,6 +153,7 @@ describe('buildMoodTagStats', () => {
     const calm = summary.tags.find((t) => t.tag === 'calm')!;
 
     expect(tired).toMatchObject({
+      tone: 'lowEnergy',
       count: 3,
       uniqueDays: 2,
       avgMood: 3,
@@ -124,6 +164,7 @@ describe('buildMoodTagStats', () => {
       clarityDays: 1,
     });
     expect(calm).toMatchObject({
+      tone: 'uplifting',
       count: 1,
       uniqueDays: 1,
       avgMood: 5,
