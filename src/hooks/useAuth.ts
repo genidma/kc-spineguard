@@ -46,16 +46,21 @@ export function useAuth() {
   const logout = async () => {
     setError(null);
     try {
-      // Clear any stored mfa verification states on logout
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('mfa_verified_')) {
-          keysToRemove.push(key);
+      const current = auth.currentUser;
+      if (current) {
+        try {
+          const { logoutMfaSession, clearLocalMfaState } = await import('../lib/mfaService');
+          await logoutMfaSession(current);
+          clearLocalMfaState(current.uid, { clearAuthTime: true });
+        } catch {
+          // best effort; still sign out locally
         }
+      } else {
+        try {
+          const { clearLocalMfaState } = await import('../lib/mfaService');
+          clearLocalMfaState(undefined, { clearAuthTime: true });
+        } catch {}
       }
-      keysToRemove.forEach(key => localStorage.removeItem(key));
-
       await signOut(auth);
     } catch (err: any) {
       setError(err.message || 'Failed to sign out');

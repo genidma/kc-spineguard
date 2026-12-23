@@ -8,6 +8,7 @@ import {
   Lock,
   Mail,
   Plus,
+  RefreshCw,
   ShieldCheck,
   TrendingUp,
   User,
@@ -15,9 +16,9 @@ import {
 import { useAuth } from './hooks/useAuth';
 import { AppDataProvider, applyTheme, cachedTheme } from './hooks/useAppData';
 import { LogEditorProvider, useOpenLog } from './hooks/useLogEditor';
-import { getUserProfile, updateUserProfileMfa } from './lib/profileService';
 import { logSignInOnce } from './lib/securityLog';
 import { LOG_META, LOG_ORDER } from './lib/logMeta';
+import { checkSessionMfaState, clearLocalMfaState, refreshMfaClaims } from './lib/mfaService';
 import SyncStatus from './components/SyncStatus';
 import { TodayView } from './components/TodayView';
 import { HistoryView } from './components/HistoryView';
@@ -25,7 +26,7 @@ import { TrendsView } from './components/TrendsView';
 import { LibraryView } from './components/LibraryView';
 import { ProfileView } from './components/ProfileView';
 import { SecurityLogView } from './components/SecurityLogView';
-import { Field, Modal, TextInput, btnPrimary, card } from './components/ui';
+import { Field, Modal, TextInput, btnGhost, btnPrimary, card } from './components/ui';
 
 type View = 'today' | 'history' | 'trends' | 'library' | 'profile' | 'security-log';
 
@@ -33,8 +34,9 @@ export default function App() {
   const { user, loading, logout } = useAuth();
   const [mfaChecked, setMfaChecked] = useState(false);
   const [mfaVerified, setMfaVerified] = useState(false);
-  const [mfaSecret, setMfaSecret] = useState('');
-  const [mfaBackupCodes, setMfaBackupCodes] = useState<string[]>([]);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCheckError, setMfaCheckError] = useState<string | null>(null);
+  const [mfaCheckNonce, setMfaCheckNonce] = useState(0);
 
   useEffect(() => {
     applyTheme(cachedTheme());
@@ -42,27 +44,59 @@ export default function App() {
 
   useEffect(() => {
     if (loading) return;
+    let cancelled = false;
+
     if (!user) {
       setMfaChecked(true);
       setMfaVerified(false);
-      setMfaSecret('');
-      setMfaBackupCodes([]);
+      setMfaRequired(false);
+      setMfaCheckError(null);
       return;
     }
+
     setMfaChecked(false);
-    getUserProfile(user.uid)
-      .then((profile) => {
-        if (profile?.mfaEnabled) {
-          setMfaSecret(profile.mfaSecret || '');
-          setMfaBackupCodes(profile.mfaBackupCodes || []);
-          setMfaVerified(localStorage.getItem(`mfa_verified_${user.uid}`) === 'true');
-        } else {
-          setMfaVerified(true);
-        }
+    setMfaCheckError(null);
+
+    (async () => {
+      const state = await checkSessionMfaState(user);
+      if (cancelled) return;
+
+      // Clean legacy local flag; server/session state is source of truth.
+      clearLocalMfaState(user.uid);
+
+      if (!state.enabled) {
+        setMfaRequired(false);
+        setMfaVerified(true);
+        return;
+      }
+
+      setMfaRequired(true);
+      if (state.verified) {
+        setMfaVerified(true);
+        return;
+      }
+
+      // Fail closed: if we couldn't confirm this exact session is verified, require MFA.
+      setMfaVerified(false);
+      if (state.offline) {
+        setMfaCheckError('Could not confirm your MFA session right now. Connect to the internet and try again.');
+      }
+    })()
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('[mfa] session check failed', err);
+        setMfaRequired(true);
+        setMfaVerified(false);
+        setMfaCheckError('Could not confirm your MFA session. Please try again.');
       })
-      .catch(() => setMfaVerified(true))
-      .finally(() => setMfaChecked(true));
-  }, [user, loading]);
+      .finally(() => {
+        if (!cancelled) setMfaChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, loading, mfaCheckNonce]);
 
   useEffect(() => {
     if (user && mfaChecked && mfaVerified) {
@@ -88,16 +122,45 @@ export default function App() {
   }
 
   if (!mfaVerified) {
+    if (mfaCheckError && !mfaRequired) {
+      // Defensive fallback; normally mfaRequired is true in fail-closed path.
+      return (
+        <div className="min-h-screen flex items-center justify-center px-4">
+          <div className={`${card} w-full max-w-md p-8 text-center space-y-4`}>
+            <ShieldCheck className="w-12 h-12 text-[#0051ae] mx-auto" />
+            <h2 className="text-xl font-black">Security check required</h2>
+            <p className="text-sm text-[#424753] dark:text-gray-300">{mfaCheckError}</p>
+            <div className="flex gap-2">
+              <button type="button" className={btnGhost + ' flex-1'} onClick={() => setMfaCheckNonce((n) => n + 1)}>
+                <RefreshCw className="w-4 h-4" /> Retry
+              </button>
+              <button type="button" className={btnPrimary + ' flex-1'} onClick={() => void logout()}>
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <MfaGate
-        uid={user.uid}
-        secret={mfaSecret}
-        backupCodes={mfaBackupCodes}
-        onVerified={(remaining) => {
-          if (remaining) setMfaBackupCodes(remaining);
+        user={user}
+        checkError={mfaCheckError}
+        onRetryCheck={() => setMfaCheckNonce((n) => n + 1)}
+        onVerified={async () => {
+          setMfaCheckError(null);
+          try {
+            const authTime = await refreshMfaClaims(user);
+            const { markMfaVerifiedLocally } = await import('./lib/mfaService');
+            markMfaVerifiedLocally(user.uid, authTime);
+          } catch {
+            // Token refresh may fail offline; local auth_time marker may already be set.
+          }
           setMfaVerified(true);
+          setMfaChecked(true);
         }}
-        onCancel={logout}
+        onCancel={() => void logout()}
       />
     );
   }
@@ -359,23 +422,23 @@ function AuthScreen() {
 }
 
 function MfaGate({
-  uid,
-  secret,
-  backupCodes,
+  user,
+  checkError,
+  onRetryCheck,
   onVerified,
   onCancel,
 }: {
-  uid: string;
-  secret: string;
-  backupCodes: string[];
-  onVerified: (remainingBackupCodes?: string[]) => void;
+  user: import('firebase/auth').User;
+  checkError: string | null;
+  onRetryCheck: () => void;
+  onVerified: () => Promise<void> | void;
   onCancel: () => void;
 }) {
   const [useBackup, setUseBackup] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [backupAccepted, setBackupAccepted] = useState<{ remaining: string[] } | null>(null);
+  const [backupAccepted, setBackupAccepted] = useState<{ remaining: number } | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -383,28 +446,23 @@ function MfaGate({
     setBusy(true);
     try {
       if (useBackup) {
-        const { redeemBackupCode } = await import('./lib/mfa');
-        const res = await redeemBackupCode(code, backupCodes);
-        if (!res.ok) return setError('Invalid backup code.');
-        await updateUserProfileMfa(uid, res.mfaEnabled, undefined, res.remainingHashes);
-        localStorage.setItem(`mfa_verified_${uid}`, 'true');
-        setBackupAccepted({ remaining: res.remainingHashes });
+        const { verifyMfaBackupCode } = await import('./lib/mfaService');
+        const res = await verifyMfaBackupCode(user, code);
+        setBackupAccepted({ remaining: res.remainingCount ?? 0 });
       } else {
-        const { verifyTOTP } = await import('./lib/totp');
-        const ok = await verifyTOTP(code, secret);
-        if (!ok) return setError('Invalid verification code.');
-        localStorage.setItem(`mfa_verified_${uid}`, 'true');
-        onVerified();
+        const { verifyMfaTotp } = await import('./lib/mfaService');
+        await verifyMfaTotp(user, code);
+        await onVerified();
       }
-    } catch {
-      setError('Could not verify right now. Please try again.');
+    } catch (err: any) {
+      setError(err?.message || 'Could not verify right now. Please try again.');
     } finally {
       setBusy(false);
     }
   };
 
   if (backupAccepted !== null) {
-    const remainingCount = backupAccepted.remaining.length;
+    const remainingCount = backupAccepted.remaining;
     const isLow = remainingCount <= 2;
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
@@ -428,13 +486,13 @@ function MfaGate({
             </div>
             {remainingCount === 0 && (
               <p className="text-xs font-semibold mt-1">
-                No backup codes left — disable and re-enable MFA in Profile to generate a new set.
+                No backup codes left. Disable and re-enable MFA in Profile to generate a new set.
               </p>
             )}
           </div>
           <button
             type="button"
-            onClick={() => onVerified(backupAccepted.remaining)}
+            onClick={() => void onVerified()}
             className={btnPrimary + ' w-full'}
           >
             Continue
@@ -452,6 +510,14 @@ function MfaGate({
         <p className="text-xs text-[#424753] dark:text-gray-400 mb-6">
           {useBackup ? 'Enter one of your backup recovery codes.' : 'Enter the 6-digit code from your authenticator app.'}
         </p>
+        {checkError && (
+          <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <p>{checkError}</p>
+            <button type="button" onClick={onRetryCheck} className="mt-2 inline-flex items-center gap-1 font-bold underline">
+              <RefreshCw className="w-3 h-3" /> Retry check
+            </button>
+          </div>
+        )}
         <form onSubmit={submit} className="space-y-4 text-left">
           <Field label={useBackup ? 'Backup code' : 'Verification code'}>
             <div className="relative">
@@ -462,6 +528,8 @@ function MfaGate({
                 onChange={(e) => setCode(useBackup ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, ''))}
                 maxLength={useBackup ? 12 : 6}
                 placeholder={useBackup ? 'XXXX-XXXX' : '000000'}
+                inputMode={useBackup ? 'text' : 'numeric'}
+                autoComplete="one-time-code"
               />
             </div>
           </Field>
