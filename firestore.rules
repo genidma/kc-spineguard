@@ -6,6 +6,27 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    function mfaClaimEnabled() {
+      return request.auth != null
+        && request.auth.token.keys().hasAny(['mfaEnabled'])
+        && request.auth.token.mfaEnabled == true;
+    }
+
+    function mfaSessionVerified() {
+      return request.auth != null
+        && request.auth.token.keys().hasAny(['mfaEnabled'])
+        && request.auth.token.mfaEnabled == true
+        && request.auth.token.keys().hasAny(['mfaAuthTimes'])
+        && (request.auth.token.get('mfaAuthTimes', []) is list)
+        && (request.auth.token.auth_time in request.auth.token.get('mfaAuthTimes', []));
+    }
+
+    // If MFA is enabled for the account (claim), require a verified session for this auth_time.
+    // If MFA is not enabled (no/false claim), allow normal owner access.
+    function ownerSessionAllowed(userId) {
+      return isOwner(userId) && (!mfaClaimEnabled() || mfaSessionVerified());
+    }
+
     function optStr(d, k, max) {
       return !d.keys().hasAny([k]) || (d[k] is string && d[k].size() <= max);
     }
@@ -47,34 +68,45 @@ service cloud.firestore {
         && (!d.keys().hasAny(['steps']) || (d.steps is list && d.steps.size() <= 20));
     }
 
+    function noLegacyMfaFields(d) {
+      return !d.keys().hasAny(['mfaEnabled', 'mfaSecret', 'mfaBackupCodes']);
+    }
+
     match /users/{userId} {
-      // Profile + MFA (same as kc-rhythm)
-      allow read, write: if isOwner(userId);
+      // User profile document (legacy MFA fields are server-managed only).
+      allow read: if ownerSessionAllowed(userId);
+      allow create, update: if ownerSessionAllowed(userId) && noLegacyMfaFields(request.resource.data);
+      allow delete: if ownerSessionAllowed(userId);
 
       match /logs/{logId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) && isValidLog(request.resource.data, logId);
+        allow read, delete: if ownerSessionAllowed(userId);
+        allow create, update: if ownerSessionAllowed(userId) && isValidLog(request.resource.data, logId);
       }
 
       match /medications/{medId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) && isValidMed(request.resource.data, medId);
+        allow read, delete: if ownerSessionAllowed(userId);
+        allow create, update: if ownerSessionAllowed(userId) && isValidMed(request.resource.data, medId);
       }
 
       match /stretches/{sid} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) && isValidStretch(request.resource.data, sid);
+        allow read, delete: if ownerSessionAllowed(userId);
+        allow create, update: if ownerSessionAllowed(userId) && isValidStretch(request.resource.data, sid);
       }
 
       // Written only by the logUserIP Cloud Function (Admin SDK bypasses rules).
       match /security_log/{entryId} {
-        allow read: if isOwner(userId);
+        allow read: if ownerSessionAllowed(userId);
         allow write: if false;
       }
     }
 
+    // Server-only MFA secrets/state.
+    match /user_mfa_secrets/{userId} {
+      allow read, write: if false;
+    }
+
     match /settings/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if ownerSessionAllowed(userId);
     }
   }
 }

@@ -9,6 +9,7 @@ import {
   sendPasswordResetEmail
 } from 'firebase/auth';
 import { auth } from '../firebase/index';
+import { clearLocalMfaState, logoutMfaSession } from '../lib/mfaService';
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -26,7 +27,9 @@ export function useAuth() {
   const login = async (email: string, pass: string) => {
     setError(null);
     try {
-      await signInWithEmailAndPassword(auth, email, pass);
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      // Clear legacy client-side MFA bypass markers from older builds.
+      clearLocalMfaState(cred.user.uid);
     } catch (err: any) {
       setError(err.message || 'Failed to login');
       throw err;
@@ -46,16 +49,17 @@ export function useAuth() {
   const logout = async () => {
     setError(null);
     try {
-      // Clear any stored mfa verification states on logout
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('mfa_verified_')) {
-          keysToRemove.push(key);
+      const current = auth.currentUser;
+      if (current) {
+        try {
+          await logoutMfaSession(current);
+        } catch {
+          // best effort; still sign out locally
         }
+        clearLocalMfaState(current.uid);
+      } else {
+        clearLocalMfaState();
       }
-      keysToRemove.forEach(key => localStorage.removeItem(key));
-
       await signOut(auth);
     } catch (err: any) {
       setError(err.message || 'Failed to sign out');

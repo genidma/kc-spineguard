@@ -25,10 +25,14 @@ import { useAppData } from '../hooks/useAppData';
 import { fetchAllLogs } from '../lib/db';
 import { buildCsv, downloadCsv } from '../lib/export';
 import { LOG_META, LOG_ORDER } from '../lib/logMeta';
-import { getUserProfile, updateUserProfileMfa, type UserProfile } from '../lib/profileService';
 import { notificationPermission, prefs, requestNotificationPermission, sendNotification } from '../lib/reminders';
-import { generateBackupCodes, generateSecret, hashBackupCode, verifyTOTP } from '../lib/totp';
-import { redeemBackupCode } from '../lib/mfa';
+import {
+  confirmMfaEnrollment,
+  disableMfa,
+  getMfaStatus,
+  startMfaEnrollment,
+  type MfaSessionStatus,
+} from '../lib/mfaService';
 import type { LogType, Side, StretchData } from '../lib/types';
 import { Chips, Field, Modal, Scale as ScaleSlider, SectionTitle, SettingItem, TextInput, btnGhost, btnPrimary, card, inputCls } from './ui';
 
@@ -50,20 +54,33 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [mfaOpen, setMfaOpen] = useState(false);
 
-  // MFA state (ported from kc-rhythm)
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [mfaSecret, setMfaSecret] = useState('');
+  // MFA state (server-side per-session MFA; Issue #59 Option A)
+  const [mfaStatus, setMfaStatus] = useState<MfaSessionStatus | null>(null);
+  const [mfaEnroll, setMfaEnroll] = useState<{ secret: string; otpauthUri: string } | null>(null);
+  const [mfaQrDataUrl, setMfaQrDataUrl] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [mfaError, setMfaError] = useState('');
   const [mfaSuccess, setMfaSuccess] = useState('');
   const [savingMfa, setSavingMfa] = useState(false);
+  const [mfaLoading, setMfaLoading] = useState(false);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [showBackupCodes, setShowBackupCodes] = useState(false);
   const [disableWithBackup, setDisableWithBackup] = useState(false);
 
   useEffect(() => {
-    if (user) void getUserProfile(user.uid).then(setProfile);
-  }, [user]);
+    if (!user) {
+      setMfaStatus(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const status = await getMfaStatus(user);
+        setMfaStatus(status);
+      } catch {
+        // fail closed in UI by leaving unknown; modal will retry
+      }
+    })();
+  }, [user?.uid]);
 
   const stretchMinTotal = Math.round(
     logs.filter((l) => l.type === 'stretch').reduce((s, l) => s + ((l.data as StretchData).durationSec ?? 0) / 60, 0),
@@ -297,19 +314,41 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
           icon={ShieldCheck}
           label="Multi-factor authentication"
           value={
-            profile?.mfaEnabled ? (
+            mfaStatus?.enabled ? (
               <span className="text-emerald-600 font-bold text-xs">ENABLED</span>
             ) : (
               <span className="text-[#88909f] text-xs">OFF</span>
             )
           }
-          onClick={() => {
+          onClick={async () => {
             setMfaError('');
             setMfaSuccess('');
             setMfaCode('');
             setDisableWithBackup(false);
-            if (!profile?.mfaEnabled) setMfaSecret(generateSecret());
+            setMfaEnroll(null);
+            setMfaQrDataUrl('');
             setMfaOpen(true);
+            if (!user) return;
+            setMfaLoading(true);
+            try {
+              const status = await getMfaStatus(user);
+              setMfaStatus(status);
+              if (!status.enabled) {
+                const enroll = await startMfaEnrollment(user);
+                setMfaEnroll(enroll);
+                try {
+                  const QRCode = await import('qrcode');
+                  const url = await QRCode.toDataURL(enroll.otpauthUri, { margin: 1, width: 192 });
+                  setMfaQrDataUrl(url);
+                } catch {
+                  setMfaQrDataUrl('');
+                }
+              }
+            } catch (e: any) {
+              setMfaError(e?.message || 'Could not load MFA status.');
+            } finally {
+              setMfaLoading(false);
+            }
           }}
         />
         <SettingItem icon={Shield} label="IP security log" onClick={onOpenSecurityLog} />
@@ -333,16 +372,8 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
         </button>
       </Modal>
 
-      {/* MFA Modal (ported from kc-rhythm) */}
-      <Modal
-        open={mfaOpen}
-        onClose={() => {
-          setMfaOpen(false);
-          setShowBackupCodes(false);
-          setDisableWithBackup(false);
-        }}
-        title={showBackupCodes ? 'MFA backup codes' : profile?.mfaEnabled ? 'Disable MFA' : 'Set up MFA'}
-      >
+      {/* MFA Modal (server-side per-session, Issue #59) */}
+      <Modal open={mfaOpen} onClose={() => { setMfaOpen(false); setShowBackupCodes(false); setDisableWithBackup(false); }} title={showBackupCodes ? 'MFA backup codes' : mfaStatus?.enabled ? 'Disable MFA' : 'Set up MFA'}>
         {showBackupCodes ? (
           <div className="space-y-4">
             <p className="text-sm text-[#424753] dark:text-gray-300">
@@ -360,6 +391,7 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                 setMfaOpen(false);
                 setShowBackupCodes(false);
                 setDisableWithBackup(false);
+                setBackupCodes([]);
               }}
             >
               Done
@@ -367,116 +399,124 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
           </div>
         ) : (
           <div className="space-y-4">
-            {!profile?.mfaEnabled && (
+            {mfaLoading ? (
+              <div className="flex items-center justify-center py-8 text-[#0051ae]"><Loader2 className="w-6 h-6 animate-spin" /></div>
+            ) : !mfaStatus?.enabled ? (
               <div className="flex flex-col items-center gap-4">
                 <p className="text-sm text-[#424753] dark:text-gray-300 text-center">
                   Scan this QR code with your authenticator app (Google Authenticator, 1Password, Authy):
                 </p>
-                <div className="bg-white p-2 rounded-2xl border border-[#e4e8f0] dark:border-gray-600">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                      `otpauth://totp/KC-SPINEGUARD:${user?.email || 'User'}?secret=${mfaSecret}&issuer=KC-SPINEGUARD`
-                    )}`}
-                    alt="Scan this QR code in your authenticator app"
-                    className="w-48 h-48 block"
-                  />
+                <div className="bg-white p-2 rounded-2xl border border-[#e4e8f0] dark:border-gray-600 min-h-[208px] min-w-[208px] flex items-center justify-center">
+                  {mfaQrDataUrl ? (
+                    <img src={mfaQrDataUrl} alt="Scan this QR code in your authenticator app" className="w-48 h-48 block" />
+                  ) : (
+                    <span className="text-xs text-[#88909f] px-4 text-center">QR unavailable. Use the secret key below.</span>
+                  )}
                 </div>
                 <div className="text-center w-full">
                   <span className="block text-[10px] font-bold text-[#424753] dark:text-gray-300 uppercase tracking-wider mb-1.5">
                     Secret Key (Manual Entry)
                   </span>
-                  <code className="inline-block text-xs font-mono select-all bg-[#f0f4fc] dark:bg-gray-700 px-3 py-1.5 rounded-lg border border-[#e4e8f0] dark:border-gray-600 text-[#0051ae] dark:text-[#58a6ff] tracking-wider font-bold">
-                    {mfaSecret.match(/.{1,4}/g)?.join(' ') || mfaSecret}
+                  <code className="inline-block text-xs font-mono select-all bg-[#f0f4fc] dark:bg-gray-700 px-3 py-1.5 rounded-lg border border-[#e4e8f0] dark:border-gray-600 text-[#0051ae] dark:text-[#58a6ff] tracking-wider font-bold break-all">
+                    {(mfaEnroll?.secret || '').match(/.{1,4}/g)?.join(' ') || mfaEnroll?.secret || 'Loading...'}
                   </code>
                 </div>
               </div>
-            )}
-            <Field label={profile?.mfaEnabled && disableWithBackup ? 'Backup code' : '6-digit code from authenticator'}>
-              <div className="relative">
-                <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#88909f]" />
-                <input
-                  type="text"
-                  inputMode={profile?.mfaEnabled && disableWithBackup ? 'text' : 'numeric'}
-                  maxLength={profile?.mfaEnabled && disableWithBackup ? 12 : 6}
-                  className={inputCls + ' pl-11 font-mono tracking-widest text-center text-lg'}
-                  value={mfaCode}
-                  onChange={(e) =>
-                    setMfaCode(
-                      profile?.mfaEnabled && disableWithBackup
-                        ? e.target.value.toUpperCase()
-                        : e.target.value.replace(/\D/g, ''),
-                    )
-                  }
-                  placeholder={profile?.mfaEnabled && disableWithBackup ? 'XXXX-XXXX' : '000000'}
-                />
-              </div>
-            </Field>
-            {profile?.mfaEnabled && (
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDisableWithBackup((b) => !b);
-                    setMfaCode('');
-                    setMfaError('');
-                  }}
-                  className="text-xs font-bold text-[#0051ae]"
-                >
-                  {disableWithBackup ? 'Use authenticator code' : 'Lost device? Use a backup code'}
-                </button>
-              </div>
-            )}
-            {mfaError && (
-              <p className="text-xs font-bold text-red-600 flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4" /> {mfaError}
+            ) : (
+              <p className="text-sm text-[#424753] dark:text-gray-300 text-center">
+                Enter a code to disable MFA for this account.
               </p>
             )}
-            {mfaSuccess && <p className="text-xs font-bold text-emerald-600">{mfaSuccess}</p>}
-            <button
-              type="button"
-              disabled={savingMfa || (profile?.mfaEnabled && disableWithBackup ? mfaCode.trim().length < 8 : mfaCode.length !== 6)}
-              className={btnPrimary + ' w-full'}
-              onClick={async () => {
-                if (!user) return;
-                setMfaError('');
-                setSavingMfa(true);
-                try {
-                  if (profile?.mfaEnabled) {
-                    if (disableWithBackup) {
-                      const res = await redeemBackupCode(mfaCode, profile.mfaBackupCodes || []);
-                      if (!res.ok) return setMfaError('Invalid backup code.');
-                    } else {
-                      const ok = await verifyTOTP(mfaCode, profile.mfaSecret || '');
-                      if (!ok) return setMfaError('Invalid code.');
+
+            {!mfaLoading && (
+              <>
+                <Field label={mfaStatus?.enabled && disableWithBackup ? 'Backup code' : '6-digit code from authenticator'}>
+                  <div className="relative">
+                    <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#88909f]" />
+                    <input
+                      type="text"
+                      inputMode={mfaStatus?.enabled && disableWithBackup ? 'text' : 'numeric'}
+                      autoComplete="one-time-code"
+                      maxLength={mfaStatus?.enabled && disableWithBackup ? 12 : 6}
+                      className={inputCls + ' pl-11 font-mono tracking-widest text-center text-lg'}
+                      value={mfaCode}
+                      onChange={(e) =>
+                        setMfaCode(
+                          mfaStatus?.enabled && disableWithBackup
+                            ? e.target.value.toUpperCase()
+                            : e.target.value.replace(/\D/g, ''),
+                        )
+                      }
+                      placeholder={mfaStatus?.enabled && disableWithBackup ? 'XXXX-XXXX' : '000000'}
+                    />
+                  </div>
+                </Field>
+                {mfaStatus?.enabled && (
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDisableWithBackup((b) => !b);
+                        setMfaCode('');
+                        setMfaError('');
+                      }}
+                      className="text-xs font-bold text-[#0051ae]"
+                    >
+                      {disableWithBackup ? 'Use authenticator code' : 'Lost device? Use a backup code'}
+                    </button>
+                  </div>
+                )}
+                {mfaError && (
+                  <p className="text-xs font-bold text-red-600 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4" /> {mfaError}
+                  </p>
+                )}
+                {mfaSuccess && <p className="text-xs font-bold text-emerald-600">{mfaSuccess}</p>}
+                <button
+                  type="button"
+                  disabled={savingMfa || (mfaStatus?.enabled && disableWithBackup ? mfaCode.trim().length < 8 : mfaCode.length !== 6)}
+                  className={btnPrimary + ' w-full'}
+                  onClick={async () => {
+                    if (!user) return;
+                    setMfaError('');
+                    setSavingMfa(true);
+                    try {
+                      if (mfaStatus?.enabled) {
+                        await disableMfa(user, mfaCode);
+                        await user.getIdToken(true);
+                        setMfaStatus({ enabled: false, verified: true });
+                        setDisableWithBackup(false);
+                        setMfaCode('');
+                        setMfaSuccess('MFA disabled.');
+                        try {
+                          const enroll = await startMfaEnrollment(user);
+                          setMfaEnroll(enroll);
+                          const QRCode = await import('qrcode');
+                          const url = await QRCode.toDataURL(enroll.otpauthUri, { margin: 1, width: 192 });
+                          setMfaQrDataUrl(url);
+                        } catch {
+                          setMfaEnroll(null);
+                          setMfaQrDataUrl('');
+                        }
+                      } else {
+                        const res = await confirmMfaEnrollment(user, mfaCode);
+                        await user.getIdToken(true);
+                        setMfaStatus({ enabled: true, verified: true, backupCodesRemaining: res.backupCodesRemaining });
+                        setMfaCode('');
+                        setBackupCodes(res.backupCodes || []);
+                        setShowBackupCodes(true);
+                      }
+                    } catch (e: any) {
+                      setMfaError(e?.message || 'Could not update MFA right now. Please try again.');
+                    } finally {
+                      setSavingMfa(false);
                     }
-                    await updateUserProfileMfa(user.uid, false);
-                    localStorage.removeItem(`mfa_verified_${user.uid}`);
-                    setProfile((p) => (p ? { ...p, mfaEnabled: false, mfaSecret: '', mfaBackupCodes: [] } : p));
-                    setDisableWithBackup(false);
-                    setMfaCode('');
-                    setMfaSecret(generateSecret());
-                    setMfaSuccess('MFA disabled.');
-                  } else {
-                    const ok = await verifyTOTP(mfaCode, mfaSecret);
-                    if (!ok) return setMfaError('Invalid code. Check your authenticator clock.');
-                    const codes = generateBackupCodes();
-                    const hashes = await Promise.all(codes.map(hashBackupCode));
-                    await updateUserProfileMfa(user.uid, true, mfaSecret, hashes);
-                    localStorage.setItem(`mfa_verified_${user.uid}`, 'true');
-                    setProfile((p) => (p ? { ...p, mfaEnabled: true, mfaSecret, mfaBackupCodes: hashes } : p));
-                    setMfaCode('');
-                    setBackupCodes(codes);
-                    setShowBackupCodes(true);
-                  }
-                } catch {
-                  setMfaError('Could not update MFA right now. Please try again.');
-                } finally {
-                  setSavingMfa(false);
-                }
-              }}
-            >
-              {savingMfa ? <Loader2 className="w-4 h-4 animate-spin" /> : profile?.mfaEnabled ? 'Disable MFA' : 'Verify & Enable'}
-            </button>
+                  }}
+                >
+                  {savingMfa ? <Loader2 className="w-4 h-4 animate-spin" /> : mfaStatus?.enabled ? 'Disable MFA' : 'Verify & Enable'}
+                </button>
+              </>
+            )}
           </div>
         )}
       </Modal>
