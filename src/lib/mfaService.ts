@@ -12,8 +12,6 @@ export type MfaSessionStatus = {
 
 type ApiError = Error & { status?: number; code?: string; data?: any };
 
-const LEGACY_MFA_VERIFIED_KEY = (uid: string) => `mfa_verified_${uid}`;
-
 function makeError(message: string, status?: number, data?: any): ApiError {
   const err = new Error(message) as ApiError;
   err.status = status;
@@ -59,15 +57,6 @@ export function clearLocalMfaState(uid?: string) {
       }
     }
     keys.forEach((k) => localStorage.removeItem(k));
-  } catch {
-    // ignore
-  }
-}
-
-export function markMfaVerifiedLocally(uid: string, _authTime?: number | null) {
-  try {
-    // Remove legacy unsafe flag if present.
-    localStorage.removeItem(LEGACY_MFA_VERIFIED_KEY(uid));
   } catch {
     // ignore
   }
@@ -147,11 +136,14 @@ export async function logoutMfaSession(user: User): Promise<void> {
  * - Calls server only when MFA claim state is unknown (legacy/migration) or to confirm verification after server-side updates.
  * - Offline: allow only when cached signed claims prove MFA not enabled or this auth_time is verified; otherwise fail closed.
  */
-export async function checkSessionMfaState(user: User): Promise<{ enabled: boolean; verified: boolean; offline: boolean; authTime: number | null; backupCodesRemaining?: number; claimsUpdated?: boolean }> {
+export async function checkSessionMfaState(
+  user: User,
+  forceRefresh = true,
+): Promise<{ enabled: boolean; verified: boolean; offline: boolean; authTime: number | null; backupCodesRemaining?: number; claimsUpdated?: boolean }> {
   let claims: Record<string, unknown> | undefined;
   let authTime: number | null = null;
   try {
-    const result = await getTokenResultSafe(user, false);
+    const result = await getTokenResultSafe(user, forceRefresh);
     claims = result.claims as Record<string, unknown>;
     authTime = getAuthTimeFromClaims(claims);
   } catch {
@@ -175,12 +167,22 @@ export async function checkSessionMfaState(user: User): Promise<{ enabled: boole
         const refreshed = await user.getIdTokenResult(true);
         const refreshedClaims = refreshed.claims as Record<string, unknown>;
         const refreshedAuthTime = getAuthTimeFromClaims(refreshedClaims);
-        const verified = hasVerifiedMfaClaim(refreshedClaims, refreshedAuthTime) || !!status.verified;
-        return { enabled: true, verified, offline: false, authTime: refreshedAuthTime, backupCodesRemaining: status.backupCodesRemaining, claimsUpdated: true };
+        const verified = hasVerifiedMfaClaim(refreshedClaims, refreshedAuthTime);
+        return {
+          enabled: true,
+          verified,
+          offline: false,
+          authTime: refreshedAuthTime,
+          backupCodesRemaining: status.backupCodesRemaining,
+          claimsUpdated: !!status.claimsUpdated,
+        };
       } catch {
         // Could not refresh claims; fail closed for enabled MFA.
         return { enabled: true, verified: false, offline: true, authTime, backupCodesRemaining: status.backupCodesRemaining };
       }
+    }
+    if (status.claimsUpdated) {
+      await user.getIdToken(true).catch(() => {});
     }
     return { enabled: false, verified: true, offline: false, authTime, backupCodesRemaining: status.backupCodesRemaining, claimsUpdated: !!status.claimsUpdated };
   } catch {

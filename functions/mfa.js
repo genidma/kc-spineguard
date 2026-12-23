@@ -10,9 +10,6 @@ const {
   redeemBackupCode,
 } = require('./totp');
 
-const db = () => admin.firestore();
-const auth = () => admin.auth();
-
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const MAX_AUTH_TIMES = 10;
@@ -47,46 +44,6 @@ function hasVerifiedSession(claims, authTime) {
   return times.map((n) => Number(n)).includes(Number(authTime));
 }
 
-function secretDocRef(uid) {
-  return db().collection('user_mfa_secrets').doc(uid);
-}
-function userDocRef(uid) {
-  return db().collection('users').doc(uid);
-}
-
-async function getDecoded(req) {
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Bearer ')) {
-    const err = new Error('Unauthorized');
-    err.status = 401;
-    throw err;
-  }
-  const idToken = header.slice('Bearer '.length).trim();
-  if (!idToken) {
-    const err = new Error('Unauthorized');
-    err.status = 401;
-    throw err;
-  }
-  try {
-    return await auth().verifyIdToken(idToken, true);
-  } catch (e) {
-    const err = new Error('Unauthorized');
-    err.status = 401;
-    throw err;
-  }
-}
-
-function requireAuthMiddleware() {
-  return async (req, res, next) => {
-    try {
-      req.user = await getDecoded(req);
-      next();
-    } catch (e) {
-      res.status(e.status || 401).json({ error: 'Unauthorized' });
-    }
-  };
-}
-
 function sendError(res, e, fallback = 'Request failed') {
   const status = e?.status || 500;
   const message = status >= 500 ? fallback : (e?.message || fallback);
@@ -94,152 +51,169 @@ function sendError(res, e, fallback = 'Request failed') {
   res.status(status).json({ error: message });
 }
 
-async function readLegacyProfile(uid) {
-  const snap = await userDocRef(uid).get();
-  if (!snap.exists) return null;
-  const d = snap.data() || {};
-  const legacy = {
-    mfaEnabled: d.mfaEnabled === true,
-    mfaSecret: typeof d.mfaSecret === 'string' ? d.mfaSecret : '',
-    mfaBackupCodes: Array.isArray(d.mfaBackupCodes) ? d.mfaBackupCodes.filter((x) => typeof x === 'string') : [],
-  };
-  if (!legacy.mfaEnabled && !legacy.mfaSecret && legacy.mfaBackupCodes.length === 0) return null;
-  return legacy;
-}
+function buildApp(adminOverride = admin) {
+  const db = () => adminOverride.firestore();
+  const auth = () => adminOverride.auth();
+  const FieldValue = () => adminOverride.firestore.FieldValue;
 
-async function migrateLegacyToSecret(uid) {
-  const legacy = await readLegacyProfile(uid);
-  if (!legacy) return null;
-  const ref = secretDocRef(uid);
-  let migrated = null;
-  await db().runTransaction(async (tx) => {
-    const existing = await tx.get(ref);
-    if (existing.exists) {
-      migrated = { id: existing.id, ...existing.data() };
-      return;
+  function secretDocRef(uid) {
+    return db().collection('user_mfa_secrets').doc(uid);
+  }
+  function userDocRef(uid) {
+    return db().collection('users').doc(uid);
+  }
+
+  async function getDecoded(req) {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) {
+      const err = new Error('Unauthorized');
+      err.status = 401;
+      throw err;
     }
-    const payload = {
-      uid,
-      enabled: legacy.mfaEnabled === true,
-      secret: legacy.mfaSecret || '',
-      backupCodeHashes: legacy.mfaBackupCodes || [],
-      pendingSecret: '',
-      failedAttempts: 0,
-      lockoutUntilMs: 0,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      migratedFromLegacy: true,
+    const idToken = header.slice('Bearer '.length).trim();
+    if (!idToken) {
+      const err = new Error('Unauthorized');
+      err.status = 401;
+      throw err;
+    }
+    try {
+      return await auth().verifyIdToken(idToken, true);
+    } catch (e) {
+      const err = new Error('Unauthorized');
+      err.status = 401;
+      throw err;
+    }
+  }
+
+  function requireAuthMiddleware() {
+    return async (req, res, next) => {
+      try {
+        req.user = await getDecoded(req);
+        next();
+      } catch (e) {
+        res.status(e.status || 401).json({ error: 'Unauthorized' });
+      }
     };
-    tx.set(ref, payload, { merge: true });
-    migrated = payload;
-  });
-  // Best-effort cleanup of legacy fields (do not fail migration if this fails).
-  try {
-    await userDocRef(uid).set({
-      mfaEnabled: admin.firestore.FieldValue.delete(),
-      mfaSecret: admin.firestore.FieldValue.delete(),
-      mfaBackupCodes: admin.firestore.FieldValue.delete(),
-      mfaMigratedAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, { merge: true });
-  } catch (e) {
-    console.warn('[mfa] legacy cleanup failed', uid, e?.message || e);
   }
-  return migrated;
-}
 
-async function ensureSecretDoc(uid) {
-  const ref = secretDocRef(uid);
-  const snap = await ref.get();
-  if (snap.exists) return { ref, snap, data: snap.data() || {} };
-  const migrated = await migrateLegacyToSecret(uid);
-  if (migrated) {
-    const snap2 = await ref.get();
-    return { ref, snap: snap2, data: snap2.exists ? (snap2.data() || {}) : migrated };
+  async function readLegacyProfile(uid) {
+    const snap = await userDocRef(uid).get();
+    if (!snap.exists) return null;
+    const d = snap.data() || {};
+    const legacy = {
+      mfaEnabled: d.mfaEnabled === true,
+      mfaSecret: typeof d.mfaSecret === 'string' ? d.mfaSecret : '',
+      mfaBackupCodes: Array.isArray(d.mfaBackupCodes) ? d.mfaBackupCodes.filter((x) => typeof x === 'string') : [],
+    };
+    if (!legacy.mfaEnabled && !legacy.mfaSecret && legacy.mfaBackupCodes.length === 0) return null;
+    return legacy;
   }
-  return { ref, snap, data: null };
-}
 
-async function setUserMfaClaims(uid, { enabled, authTime, removeAuthTime = false, clearAll = false }) {
-  const user = await auth().getUser(uid);
-  const existing = user.customClaims || {};
-  const next = { ...existing };
-
-  if (clearAll || !enabled) {
-    next.mfaEnabled = false;
-    delete next.mfaAuthTimes;
-  } else {
-    next.mfaEnabled = true;
-    let times = normalizeAuthTimes(existing.mfaAuthTimes);
-    if (removeAuthTime) {
-      if (Number.isFinite(authTime)) times = times.filter((t) => t !== Number(authTime));
-    } else if (Number.isFinite(authTime)) {
-      times = normalizeAuthTimes([Number(authTime), ...times]);
+  async function migrateLegacyToSecret(uid) {
+    const legacy = await readLegacyProfile(uid);
+    if (!legacy) return null;
+    const ref = secretDocRef(uid);
+    let migrated = null;
+    await db().runTransaction(async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists) {
+        migrated = { id: existing.id, ...existing.data() };
+        return;
+      }
+      const payload = {
+        uid,
+        enabled: legacy.mfaEnabled === true,
+        secret: legacy.mfaSecret || '',
+        backupCodeHashes: legacy.mfaBackupCodes || [],
+        pendingSecret: '',
+        failedAttempts: 0,
+        lockoutUntilMs: 0,
+        createdAt: FieldValue().serverTimestamp(),
+        updatedAt: FieldValue().serverTimestamp(),
+        migratedFromLegacy: true,
+      };
+      tx.set(ref, payload, { merge: true });
+      migrated = payload;
+    });
+    // Best-effort cleanup of legacy fields (do not fail migration if this fails).
+    try {
+      await userDocRef(uid).set({
+        mfaEnabled: FieldValue().delete(),
+        mfaSecret: FieldValue().delete(),
+        mfaBackupCodes: FieldValue().delete(),
+        mfaMigratedAt: FieldValue().serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('[mfa] legacy cleanup failed', uid, e?.message || e);
     }
-    next.mfaAuthTimes = times;
+    return migrated;
   }
 
-  // Preserve other claims.
-  await auth().setCustomUserClaims(uid, next);
-  return next;
-}
-
-async function getStatusPayload(uid, decoded) {
-  const { data } = await ensureSecretDoc(uid);
-  const enabled = data?.enabled === true;
-  const claims = decoded;
-  // Also consider claims on token; they may be stale but useful.
-  const authTime = getAuthTime(decoded);
-  const verified = enabled ? hasVerifiedSession(decoded, authTime) : true;
-  return {
-    enabled,
-    verified,
-    authTime,
-    backupCodesRemaining: Array.isArray(data?.backupCodeHashes) ? data.backupCodeHashes.length : 0,
-    hasPendingEnrollment: !!(data?.pendingSecret),
-  };
-}
-
-function ensureEnabled(data) {
-  if (!data || data.enabled !== true || !data.secret) {
-    const err = new Error('MFA is not enabled');
-    err.status = 400;
-    throw err;
+  async function ensureSecretDoc(uid) {
+    const ref = secretDocRef(uid);
+    const snap = await ref.get();
+    if (snap.exists) return { ref, snap, data: snap.data() || {} };
+    const migrated = await migrateLegacyToSecret(uid);
+    if (migrated) {
+      const snap2 = await ref.get();
+      return { ref, snap: snap2, data: snap2.exists ? (snap2.data() || {}) : migrated };
+    }
+    return { ref, snap, data: null };
   }
-}
 
-function checkLockout(data) {
-  const until = Number(data?.lockoutUntilMs || 0);
-  if (until && until > nowMs()) {
-    const err = new Error('Too many failed attempts. Try again later.');
-    err.status = 429;
-    err.retryAfterMs = until - nowMs();
-    throw err;
+  async function setUserMfaClaims(uid, { enabled, authTime, removeAuthTime = false, clearAll = false }) {
+    const user = await auth().getUser(uid);
+    const existing = user.customClaims || {};
+    const next = { ...existing };
+
+    if (clearAll || !enabled) {
+      next.mfaEnabled = false;
+      delete next.mfaAuthTimes;
+    } else {
+      next.mfaEnabled = true;
+      let times = normalizeAuthTimes(existing.mfaAuthTimes);
+      if (removeAuthTime) {
+        if (Number.isFinite(authTime)) times = times.filter((t) => t !== Number(authTime));
+      } else if (Number.isFinite(authTime)) {
+        times = normalizeAuthTimes([Number(authTime), ...times]);
+      }
+      next.mfaAuthTimes = times;
+    }
+
+    // Preserve other claims.
+    await auth().setCustomUserClaims(uid, next);
+    return next;
   }
-}
 
-async function recordFailure(ref, data) {
-  const failedAttempts = Number(data?.failedAttempts || 0) + 1;
-  const updates = {
-    failedAttempts,
-    lastFailedAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  };
-  if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-    updates.failedAttempts = 0;
-    updates.lockoutUntilMs = nowMs() + LOCKOUT_MS;
+  async function getStatusPayload(uid, decoded) {
+    const { data } = await ensureSecretDoc(uid);
+    const enabled = data?.enabled === true;
+    const authTime = getAuthTime(decoded);
+    const verified = enabled ? hasVerifiedSession(decoded, authTime) : true;
+    return {
+      enabled,
+      verified,
+      authTime,
+      backupCodesRemaining: Array.isArray(data?.backupCodeHashes) ? data.backupCodeHashes.length : 0,
+      hasPendingEnrollment: !!(data?.pendingSecret),
+    };
   }
-  await ref.set(updates, { merge: true });
-}
 
-async function clearFailures(ref) {
-  await ref.set({
-    failedAttempts: 0,
-    lockoutUntilMs: 0,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  }, { merge: true });
-}
+  function buildFailedAttemptResult(tx, ref, data) {
+    const failedAttempts = Number(data?.failedAttempts || 0) + 1;
+    const lockedOut = failedAttempts >= MAX_FAILED_ATTEMPTS;
+    const updates = {
+      failedAttempts: lockedOut ? 0 : failedAttempts,
+      lastFailedAt: FieldValue().serverTimestamp(),
+      updatedAt: FieldValue().serverTimestamp(),
+    };
+    if (lockedOut) {
+      updates.lockoutUntilMs = nowMs() + LOCKOUT_MS;
+    }
+    tx.set(ref, updates, { merge: true });
+    return { outcome: lockedOut ? 'just_locked_out' : 'invalid' };
+  }
 
-function buildApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
@@ -284,11 +258,13 @@ function buildApp() {
           console.warn('[mfa] claim sync failed', e?.message || e);
         }
       }
-      if (!enabled && req.user.mfaEnabled === true) {
+      if (!enabled && req.user.mfaEnabled !== false) {
         try {
           await setUserMfaClaims(uid, { enabled: false, clearAll: true });
           claimsUpdated = true;
-        } catch {}
+        } catch (e) {
+          console.warn('[mfa] claim sync failed', e?.message || e);
+        }
       }
 
       const payload = await getStatusPayload(uid, req.user);
@@ -316,8 +292,8 @@ function buildApp() {
         enabled: false,
         pendingSecret: secret,
         pendingCreatedAtMs: now,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        createdAt: data?.createdAt || admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue().serverTimestamp(),
+        createdAt: data?.createdAt || FieldValue().serverTimestamp(),
       }, { merge: true });
       const email = req.user.email || 'user';
       const issuer = 'KC-SpineGuard';
@@ -347,26 +323,15 @@ function buildApp() {
         if (!pendingSecret) return { outcome: 'no_pending' };
         if (!pendingCreatedAtMs || (nowMs() - pendingCreatedAtMs) > PENDING_ENROLLMENT_TTL_MS) {
           tx.set(ref, {
-            pendingSecret: admin.firestore.FieldValue.delete(),
-            pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            pendingSecret: FieldValue().delete(),
+            pendingCreatedAtMs: FieldValue().delete(),
+            updatedAt: FieldValue().serverTimestamp(),
           }, { merge: true });
           return { outcome: 'expired' };
         }
         const ok = verifyTOTP(code, pendingSecret);
         if (!ok) {
-          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
-          const updates = {
-            failedAttempts,
-            lastFailedAt: admin.firestore.FieldValue.serverTimestamp(),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          };
-          if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-            updates.failedAttempts = 0;
-            updates.lockoutUntilMs = nowMs() + LOCKOUT_MS;
-          }
-          tx.set(ref, updates, { merge: true });
-          return { outcome: 'invalid' };
+          return buildFailedAttemptResult(tx, ref, data);
         }
         backupCodes = generateBackupCodes(8, 8);
         const backupCodeHashes = backupCodes.map((c) => hashBackupCode(c));
@@ -374,19 +339,20 @@ function buildApp() {
           uid,
           enabled: true,
           secret: pendingSecret,
-          pendingSecret: admin.firestore.FieldValue.delete(),
-          pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
+          pendingSecret: FieldValue().delete(),
+          pendingCreatedAtMs: FieldValue().delete(),
           backupCodeHashes,
           failedAttempts: 0,
           lockoutUntilMs: 0,
-          enrolledAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          enrolledAt: FieldValue().serverTimestamp(),
+          updatedAt: FieldValue().serverTimestamp(),
         }, { merge: true });
         return { outcome: 'ok' };
       });
 
       if (outcome.outcome === 'already_enabled') return res.status(400).json({ error: 'MFA is already enabled' });
       if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'just_locked_out') return res.status(429).json({ error: 'Too many failed attempts. MFA verification is locked for 15 minutes.' });
       if (outcome.outcome === 'no_pending') return res.status(400).json({ error: 'No MFA enrollment in progress' });
       if (outcome.outcome === 'expired') return res.status(400).json({ error: 'MFA enrollment expired. Start setup again.' });
       if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid verification code' });
@@ -394,10 +360,10 @@ function buildApp() {
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
       try {
         await userDocRef(uid).set({
-          mfaEnabled: admin.firestore.FieldValue.delete(),
-          mfaSecret: admin.firestore.FieldValue.delete(),
-          mfaBackupCodes: admin.firestore.FieldValue.delete(),
-          mfaMigratedAt: admin.firestore.FieldValue.serverTimestamp(),
+          mfaEnabled: FieldValue().delete(),
+          mfaSecret: FieldValue().delete(),
+          mfaBackupCodes: FieldValue().delete(),
+          mfaMigratedAt: FieldValue().serverTimestamp(),
         }, { merge: true });
       } catch {}
 
@@ -422,18 +388,15 @@ function buildApp() {
         if (until && until > nowMs()) return { outcome: 'locked_out' };
         const ok = verifyTOTP(code, asString(data.secret));
         if (!ok) {
-          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
-          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
-          tx.set(ref, updates, { merge: true });
-          return { outcome: 'invalid' };
+          return buildFailedAttemptResult(tx, ref, data);
         }
-        tx.set(ref, { failedAttempts: 0, lockoutUntilMs: 0, lastVerifiedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        tx.set(ref, { failedAttempts: 0, lockoutUntilMs: 0, lastVerifiedAt: FieldValue().serverTimestamp(), updatedAt: FieldValue().serverTimestamp() }, { merge: true });
         return { outcome: 'ok' };
       });
 
       if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
       if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'just_locked_out') return res.status(429).json({ error: 'Too many failed attempts. MFA verification is locked for 15 minutes.' });
       if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid verification code' });
 
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
@@ -460,19 +423,15 @@ function buildApp() {
         const hashes = Array.isArray(data.backupCodeHashes) ? data.backupCodeHashes : [];
         const redeemed = redeemBackupCode(code, hashes);
         if (!redeemed.ok) {
-          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
-          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
-          tx.set(ref, updates, { merge: true });
-          return { outcome: 'invalid' };
+          return buildFailedAttemptResult(tx, ref, data);
         }
         remainingCount = redeemed.remainingCount;
         tx.set(ref, {
           backupCodeHashes: redeemed.remainingHashes,
           failedAttempts: 0,
           lockoutUntilMs: 0,
-          lastVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          lastVerifiedAt: FieldValue().serverTimestamp(),
+          updatedAt: FieldValue().serverTimestamp(),
           // Keep enabled true (#55). Do not touch secret.
         }, { merge: true });
         return { outcome: 'ok' };
@@ -480,6 +439,7 @@ function buildApp() {
 
       if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
       if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'just_locked_out') return res.status(429).json({ error: 'Too many failed attempts. MFA verification is locked for 15 minutes.' });
       if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid backup code' });
 
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
@@ -513,38 +473,35 @@ function buildApp() {
           ok = redeemed.ok;
         }
         if (!ok) {
-          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
-          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
-          tx.set(ref, updates, { merge: true });
-          return { outcome: 'invalid', isTotp };
+          return { ...buildFailedAttemptResult(tx, ref, data), isTotp };
         }
 
         tx.set(ref, {
           enabled: false,
-          secret: admin.firestore.FieldValue.delete(),
-          pendingSecret: admin.firestore.FieldValue.delete(),
-          pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
+          secret: FieldValue().delete(),
+          pendingSecret: FieldValue().delete(),
+          pendingCreatedAtMs: FieldValue().delete(),
           backupCodeHashes: [],
           failedAttempts: 0,
           lockoutUntilMs: 0,
-          disabledAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          disabledAt: FieldValue().serverTimestamp(),
+          updatedAt: FieldValue().serverTimestamp(),
         }, { merge: true });
         return { outcome: 'ok' };
       });
 
       if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
       if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'just_locked_out') return res.status(429).json({ error: 'Too many failed attempts. MFA verification is locked for 15 minutes.' });
       if (outcome.outcome === 'invalid') return res.status(401).json({ error: outcome.isTotp ? 'Invalid verification code' : 'Invalid backup code' });
 
       await setUserMfaClaims(uid, { enabled: false, clearAll: true });
       try {
         await userDocRef(uid).set({
-          mfaEnabled: admin.firestore.FieldValue.delete(),
-          mfaSecret: admin.firestore.FieldValue.delete(),
-          mfaBackupCodes: admin.firestore.FieldValue.delete(),
-          mfaMigratedAt: admin.firestore.FieldValue.serverTimestamp(),
+          mfaEnabled: FieldValue().delete(),
+          mfaSecret: FieldValue().delete(),
+          mfaBackupCodes: FieldValue().delete(),
+          mfaMigratedAt: FieldValue().serverTimestamp(),
         }, { merge: true });
       } catch {}
 

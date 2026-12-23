@@ -18,7 +18,13 @@ import { AppDataProvider, applyTheme, cachedTheme } from './hooks/useAppData';
 import { LogEditorProvider, useOpenLog } from './hooks/useLogEditor';
 import { logSignInOnce } from './lib/securityLog';
 import { LOG_META, LOG_ORDER } from './lib/logMeta';
-import { checkSessionMfaState, clearLocalMfaState, refreshMfaClaims } from './lib/mfaService';
+import {
+  checkSessionMfaState,
+  clearLocalMfaState,
+  refreshMfaClaims,
+  verifyMfaBackupCode,
+  verifyMfaTotp,
+} from './lib/mfaService';
 import SyncStatus from './components/SyncStatus';
 import { TodayView } from './components/TodayView';
 import { HistoryView } from './components/HistoryView';
@@ -450,11 +456,9 @@ function MfaGate({
     setBusy(true);
     try {
       if (useBackup) {
-        const { verifyMfaBackupCode } = await import('./lib/mfaService');
         const res = await verifyMfaBackupCode(user, code);
         setBackupAccepted({ remaining: res.remainingCount ?? 0 });
       } else {
-        const { verifyMfaTotp } = await import('./lib/mfaService');
         await verifyMfaTotp(user, code);
         await onVerified();
       }
