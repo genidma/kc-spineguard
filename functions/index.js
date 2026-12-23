@@ -2,12 +2,22 @@ const { onRequest } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const express = require("express");
 const rateLimit = require("express-rate-limit");
+const { buildApp: buildMfaApp } = require("./mfa");
+const { getClientIp } = require("./clientIp");
 
 admin.initializeApp();
+
+const FUNCTION_OPTIONS = {
+  region: "us-central1",
+  memory: "256MiB",
+  timeoutSeconds: 15,
+  maxInstances: 3,
+};
+
 const app = express();
 
-// Trust proxy so express-rate-limit reads 'x-forwarded-for' (same as kc-rhythm)
-app.set("trust proxy", true);
+// Trust first proxy hop (Firebase/hosting) so req.ip is derived safely.
+app.set("trust proxy", 1);
 
 // Max 8 requests per 15 minutes per IP address
 const limiter = rateLimit({
@@ -32,7 +42,7 @@ app.post("*splat", async (req, res) => {
     const decodedToken = await admin.auth().verifyIdToken(idToken);
     const uid = decodedToken.uid;
 
-    const userIP = req.ip || req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+    const userIP = getClientIp(req) || req.ip || req.socket.remoteAddress;
     const userAgent = String(req.headers["user-agent"] || "").slice(0, 200);
 
     // Stored under the user so reads are a cheap, index-free subcollection query.
@@ -49,4 +59,7 @@ app.post("*splat", async (req, res) => {
   }
 });
 
-exports.logUserIP = onRequest(app);
+exports.logUserIP = onRequest(FUNCTION_OPTIONS, app);
+
+const mfaApp = buildMfaApp();
+exports.mfaApi = onRequest(FUNCTION_OPTIONS, mfaApp);

@@ -13,6 +13,7 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       { "source": "/api/log-ip", "function": "logUserIP" },
+      { "source": "/api/mfa/**", "function": "mfaApi" },
       { "source": "**", "destination": "/index.html" }
     ]
   },
