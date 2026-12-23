@@ -2,7 +2,7 @@
   "name": "kc-spineguard",
   "productName": "kc-spineguard",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "kc-spineguard helps you manage sciatica: log pain, meds, stretches, posture, weight, mood, cognition and falls.",
   "author": "genidma",
   "type": "module",
@@ -48,6 +48,7 @@
     "tar": "^8.0.2",
     "glob": "^14.0.6",
     "minimatch": "^11.0.10",
-    "@opentelemetry/core": "^2.8.0"
+    "@opentelemetry/core": "^2.8.0",
+    "hono": "^4.13.26"
   }
 }

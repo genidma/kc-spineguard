@@ -13,5 +13,8 @@
   },
   "scripts": {
     "test": "node --test"
+  },
+  "overrides": {
+    "uuid": "^11.1.0"
   }
 }
