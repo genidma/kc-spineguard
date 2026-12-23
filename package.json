@@ -48,6 +48,7 @@
     "tar": "^8.0.2",
     "glob": "^14.0.6",
     "minimatch": "^11.0.10",
-    "@opentelemetry/core": "^2.8.0"
+    "@opentelemetry/core": "^2.8.0",
+    "hono": "^4.13.26"
   }
 }
