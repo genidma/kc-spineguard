@@ -11,7 +11,7 @@
 ```diff
 + ╔════════════════════════════════════════════════════════════════════════════╗
 + ║  ┌──────────────────────────────────────────────────────────────────────┐  ║
-+ ║  │ ⏰ TIMESTAMP: 2026-12-23 17:15 EST / 2026-12-23 22:15 UTC            │  ║
++ ║  │ ⏰ TIMESTAMP: 2026-12-23 17:44 EST / 2026-12-23 22:44 UTC            │  ║
 ! ║  │ 📌 PRIMARY TARGET: #16 — Medication Max 24h Limits & Unit Validation │  ║
 + ║  │ Branch Context: main-dev / main synced (v1.2.1 Released)             │  ║
 + ║  │ Target: LibraryView.tsx, LogEditor.tsx, meds.ts                      │  ║
@@ -38,7 +38,6 @@
 | ✅ | **[#55](https://github.com/genidma/kc-spineguard/issues/55) (Child of `#14`)** | Keep MFA enabled on backup-code login, warn remaining count, allow backup-code disable | ✅ **CLOSED (`v1.2.1` · PR `#56`, `#57`)** | `App.tsx`, `ProfileView.tsx`, `mfa.ts`, `profileService.ts`, `totp.ts` |
 | ✅ | **[#59](https://github.com/genidma/kc-spineguard/issues/59) (Completed)** | Server-side per-session TOTP MFA (`mfaApi`, custom claims, fail-closed, local QR, path-filtered CI) | ✅ **CLOSED (`v1.2.1` · PR `#60`, `#62`)** | `functions/mfa.js`, `firestore.rules`, `src/lib/mfaService.ts`, CI |
 | ✅ | **[#61](https://github.com/genidma/kc-spineguard/issues/61) (Completed)** | Dependabot alerts `#66` (`hono >= 4.13.26`) & `#67` (`uuid ^11.1.0`) — 0 audit vulns | ✅ **CLOSED (`v1.2.1` · PR `#67`, clean lockfile)** | `package.json`, `functions/package.json` |
-| 🔒 | **[#64](https://github.com/genidma/kc-spineguard/issues/64) (Queued)** | Tighten Cloud Functions runtime IAM, Artifact Registry guardrails & CI path-filter smoke test | 🟡 Open | GCP IAM, Artifact Registry, GitHub Actions |
 | ✅ | **#23 (Completed)** | Automate Cloud Functions deployment via GitHub Actions | ✅ **CLOSED (2026-12-20 22:58 EST)** | `.github/workflows/firebase-hosting-merge.yml` (`v1.2.0`) |
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
@@ -48,7 +47,8 @@
 | 🥈 | **#13 (Completed)** | Add exercise ball as an ergonomic aid under Log Posture | ✅ **COMPLETED (2026-11-14 18:53 EST)** | PR #17 merged (`3adf624`) |
 | 🥉 | **#2 (High)** | Track logged weight against height & gender ratio (BMI / IBW) | 🟡 Backlog | Profile, Weight Log & Trends View |
 | 4️⃣ | **#9 (High)** | 3D anatomical body map with pinpoint pain & clinical agent supervision | 💡 Queued | Profile 3D Body Map, Multi-Agent Engine |
-| 5️⃣ | **#3 (Medium)** | Multi-factor authentication (MFA) server-side enforcement (Identity Platform token lock) | 🟡 Partial (`2/4` done via `#55`/`#59`) | Firebase Identity Platform / Functions |
+| 🔒 | **[#64](https://github.com/genidma/kc-spineguard/issues/64) (Low / Optional)** | Tighten Cloud Functions runtime IAM, Artifact Registry guardrails & CI path-filter smoke test | 🟡 Queued (Non-Critical) | GCP IAM, Artifact Registry, GitHub Actions |
+| ✅ | **[#3](https://github.com/genidma/kc-spineguard/issues/3) (Completed)** | Multi-factor authentication (MFA) server-side enforcement (app-level TOTP shipped via `#59`/`#55`; SMS / Identity Platform deferred to future paid-tier pricing) | ✅ **CLOSED (2026-12-23 · 4/4 Zero Open)** | `functions/mfa.js`, `firestore.rules` |
 | 6️⃣ | **#10 (Completed)** | Trends: Stretch (adaptive time grouping + Daily Stretches breakdown) | 🟢 Closed Candidate | TrendsView (`src/components/TrendsView.tsx`) |
 | ✅ | **[#33](https://github.com/genidma/kc-spineguard/issues/33) (Completed)** | Pain relief (`painMgmt`) analytics & effectiveness in Trends | ✅ **CLOSED (2026-12-21 · PR `#40`, `#51`)** | `TrendsView.tsx`, `painMgmt.ts` |
 | ✅ | **[#34](https://github.com/genidma/kc-spineguard/issues/34) (Completed)** | Pain breakdown (`Pain patterns & body map`), intraday `1d`–`3d` & visual pain-over-time | ✅ **CLOSED (2026-12-21 · PR `#41`)** | `TrendsView.tsx`, `PainBodyHeatmap.tsx`, `pain.ts` |
@@ -68,6 +68,7 @@
 
 ### 🏆 Recently Completed Milestones
 
+- [x] **MFA Server-Side Enforcement & Identity Platform Evaluation (Issue #3)**: Closed 4/4 ✅ Zero Open after shipping server-side TOTP (#59) + backup codes (#55) and documenting Blaze prerequisites; deferred paid SMS / native Identity Platform MFA until future paid-tier pricing evaluation at **December 23, 2026 — 5:44 PM EST / 22:44 UTC**.
 - [x] **v1.2.1 Production Release (`#7`, `#33`–`#36`, `#55`, `#59`, `#61`)**: Finalized Trends analytics wave, shipped server-side per-session TOTP MFA + local QR + path-filtered 2nd-Gen Cloud Functions CI/CD (PR `#60` / `#62`, `06c7c94`, live-verified on mobile), patched Dependabot alerts `#66` (`hono@4.13.28`) & `#67` (`uuid@11.1.1`) with clean self-contained `functions/package-lock.json` (`0` vulnerabilities in root & `functions/`), passing `10/10` unit files (`51/51` tests), `13/13` Cloud Functions tests, `lint`, and `build` at **December 23, 2026 — 5:15 PM EST / 22:15 UTC**.
 - [x] **v1.2.1-Draft: Trends Analytics Wave & Card Ergonomics (`#7`, `#33`–`#36`)**: Shipped Cognition redesign + Med overlay (PR `#38`), Mood tags & cross-domain correlations (PR `#39`), non-med Pain relief analytics (PR `#40`), Pain breakdown + intraday `1d`–`3d` + posterior 2D SVG body heatmap (PR `#41`), Stretch pre/post pain delta + multi-day breakdown (PR `#42`), and Trends card reordering (PR `#44`, `fdf210c`), passing `35/35` unit tests (`8/8` files); opened draft release notes in `docs/release_notes/v1.2.1-draft.md` at **December 21, 2026 — 6:57 AM EST / 11:57 UTC**.
 - [x] **Live Security Audit & KC Rhythm Parity Analysis (Issue #1, #3, #14)**: Verified live endpoint contrast (`kc-rhythm` 401 active vs. `kc-spineguard` 404 undeployed). Clarified task split between immediate client QR code UI (#14), Blaze Cloud Function deployment (#1), and long-term Identity Platform token gating (#3) at **November 25, 2026 — 6:06 PM EST / 23:06 UTC**.
