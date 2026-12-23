@@ -17,7 +17,8 @@ service cloud.firestore {
         && request.auth.token.keys().hasAny(['mfaEnabled'])
         && request.auth.token.mfaEnabled == true
         && request.auth.token.keys().hasAny(['mfaAuthTimes'])
-        && (request.auth.token.auth_time in request.auth.token.mfaAuthTimes);
+        && (request.auth.token.get('mfaAuthTimes', []) is list)
+        && (request.auth.token.auth_time in request.auth.token.get('mfaAuthTimes', []));
     }
 
     // If MFA is enabled for the account (claim), require a verified session for this auth_time.

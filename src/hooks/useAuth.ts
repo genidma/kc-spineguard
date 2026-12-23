@@ -9,6 +9,7 @@ import {
   sendPasswordResetEmail
 } from 'firebase/auth';
 import { auth } from '../firebase/index';
+import { clearLocalMfaState, logoutMfaSession } from '../lib/mfaService';
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -26,7 +27,9 @@ export function useAuth() {
   const login = async (email: string, pass: string) => {
     setError(null);
     try {
-      await signInWithEmailAndPassword(auth, email, pass);
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      // Clear legacy client-side MFA bypass markers from older builds.
+      clearLocalMfaState(cred.user.uid);
     } catch (err: any) {
       setError(err.message || 'Failed to login');
       throw err;
@@ -49,17 +52,13 @@ export function useAuth() {
       const current = auth.currentUser;
       if (current) {
         try {
-          const { logoutMfaSession, clearLocalMfaState } = await import('../lib/mfaService');
           await logoutMfaSession(current);
-          clearLocalMfaState(current.uid, { clearAuthTime: true });
         } catch {
           // best effort; still sign out locally
         }
+        clearLocalMfaState(current.uid);
       } else {
-        try {
-          const { clearLocalMfaState } = await import('../lib/mfaService');
-          clearLocalMfaState(undefined, { clearAuthTime: true });
-        } catch {}
+        clearLocalMfaState();
       }
       await signOut(auth);
     } catch (err: any) {

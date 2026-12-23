@@ -30,7 +30,6 @@ import {
   confirmMfaEnrollment,
   disableMfa,
   getMfaStatus,
-  markMfaVerifiedLocally,
   startMfaEnrollment,
   type MfaSessionStatus,
 } from '../lib/mfaService';
@@ -484,16 +483,24 @@ export function ProfileView({ onOpenSecurityLog }: { onOpenSecurityLog: () => vo
                     try {
                       if (mfaStatus?.enabled) {
                         await disableMfa(user, mfaCode);
+                        await user.getIdToken(true);
                         setMfaStatus({ enabled: false, verified: true });
                         setDisableWithBackup(false);
                         setMfaCode('');
-                        setMfaEnroll(null);
                         setMfaSuccess('MFA disabled.');
+                        try {
+                          const enroll = await startMfaEnrollment(user);
+                          setMfaEnroll(enroll);
+                          const QRCode = await import('qrcode');
+                          const url = await QRCode.toDataURL(enroll.otpauthUri, { margin: 1, width: 192 });
+                          setMfaQrDataUrl(url);
+                        } catch {
+                          setMfaEnroll(null);
+                          setMfaQrDataUrl('');
+                        }
                       } else {
                         const res = await confirmMfaEnrollment(user, mfaCode);
                         await user.getIdToken(true);
-                        const authTime = Number((await user.getIdTokenResult()).claims?.auth_time);
-                        markMfaVerifiedLocally(user.uid, Number.isFinite(authTime) ? authTime : null);
                         setMfaStatus({ enabled: true, verified: true, backupCodesRemaining: res.backupCodesRemaining });
                         setMfaCode('');
                         setBackupCodes(res.backupCodes || []);

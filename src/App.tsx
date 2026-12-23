@@ -80,6 +80,8 @@ export default function App() {
       setMfaVerified(false);
       if (state.offline) {
         setMfaCheckError('Could not confirm your MFA session right now. Connect to the internet and try again.');
+      } else if (state.enabled) {
+        setMfaCheckError(null);
       }
     })()
       .catch((err) => {
@@ -151,14 +153,16 @@ export default function App() {
         onVerified={async () => {
           setMfaCheckError(null);
           try {
-            const authTime = await refreshMfaClaims(user);
-            const { markMfaVerifiedLocally } = await import('./lib/mfaService');
-            markMfaVerifiedLocally(user.uid, authTime);
-          } catch {
-            // Token refresh may fail offline; local auth_time marker may already be set.
+            await refreshMfaClaims(user);
+            clearLocalMfaState(user.uid);
+            setMfaVerified(true);
+            setMfaChecked(true);
+          } catch (e) {
+            console.error('[mfa] token refresh after verification failed', e);
+            setMfaRequired(true);
+            setMfaVerified(false);
+            setMfaCheckError('MFA verified, but refreshing your session failed. Please retry.');
           }
-          setMfaVerified(true);
-          setMfaChecked(true);
         }}
         onCancel={() => void logout()}
       />

@@ -16,6 +16,7 @@ const auth = () => admin.auth();
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const MAX_AUTH_TIMES = 10;
+const PENDING_ENROLLMENT_TTL_MS = 30 * 60 * 1000;
 
 function nowMs() {
   return Date.now();
@@ -240,8 +241,16 @@ async function clearFailures(ref) {
 
 function buildApp() {
   const app = express();
-  app.set('trust proxy', true);
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
+
+  // Support both direct function paths and Firebase Hosting rewrite paths.
+  app.use((req, _res, next) => {
+    if (req.url.startsWith('/api/mfa')) req.url = req.url.slice('/api/mfa'.length) || '/';
+    next();
+  });
+
+  app.use(requireAuthMiddleware());
 
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -250,18 +259,11 @@ function buildApp() {
     legacyHeaders: false,
     validate: { trustProxy: false },
     keyGenerator: (req) => {
-      // Per user when authenticated, else per IP.
-      return req.user?.uid || getClientIp(req) || req.ip || 'unknown';
+      // Per authenticated user (preferred), else by trusted client IP.
+      return req.user?.uid || getClientIp(req) || 'unknown';
     },
   });
   app.use(limiter);
-  app.use(requireAuthMiddleware());
-
-  // Support both direct function paths and Firebase Hosting rewrite paths.
-  app.use((req, _res, next) => {
-    if (req.url.startsWith('/api/mfa')) req.url = req.url.slice('/api/mfa'.length) || '/';
-    next();
-  });
 
   app.get('/status', async (req, res) => {
     try {
@@ -273,21 +275,27 @@ function buildApp() {
 
       // If enabled but claims missing/mismatched, don't mutate claims here except maybe initialize mfaEnabled.
       // Keep source of truth as secret doc + claims.
+      let claimsUpdated = false;
       if (enabled && req.user.mfaEnabled !== true) {
         try {
           await setUserMfaClaims(uid, { enabled: true, authTime: NaN, removeAuthTime: false });
+          claimsUpdated = true;
         } catch (e) {
           console.warn('[mfa] claim sync failed', e?.message || e);
         }
       }
       if (!enabled && req.user.mfaEnabled === true) {
-        try { await setUserMfaClaims(uid, { enabled: false, clearAll: true }); } catch {}
+        try {
+          await setUserMfaClaims(uid, { enabled: false, clearAll: true });
+          claimsUpdated = true;
+        } catch {}
       }
 
       const payload = await getStatusPayload(uid, req.user);
       // Recompute verified against current token claims after possible no-op; claims update needs token refresh on client.
       payload.verified = enabled ? hasVerifiedSession(req.user, authTime) : true;
       payload.claimsMfaEnabled = req.user.mfaEnabled === true;
+      payload.claimsUpdated = claimsUpdated;
       res.json(payload);
     } catch (e) {
       sendError(res, e, 'Could not get MFA status');
@@ -302,10 +310,12 @@ function buildApp() {
         return res.status(400).json({ error: 'MFA is already enabled' });
       }
       const secret = generateSecret(20);
+      const now = nowMs();
       await ref.set({
         uid,
         enabled: false,
         pendingSecret: secret,
+        pendingCreatedAtMs: now,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         createdAt: data?.createdAt || admin.firestore.FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -326,53 +336,62 @@ function buildApp() {
 
       const { ref } = await ensureSecretDoc(uid);
       let backupCodes = [];
-      await db().runTransaction(async (tx) => {
+      const outcome = await db().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.exists ? (snap.data() || {}) : {};
-        if (data.enabled === true) {
-          const err = new Error('MFA is already enabled');
-          err.status = 400;
-          throw err;
-        }
-        checkLockout(data);
+        if (data.enabled === true) return { outcome: 'already_enabled' };
+        const until = Number(data?.lockoutUntilMs || 0);
+        if (until && until > nowMs()) return { outcome: 'locked_out' };
         const pendingSecret = asString(data.pendingSecret);
-        if (!pendingSecret) {
-          const err = new Error('No MFA enrollment in progress');
-          err.status = 400;
-          throw err;
+        const pendingCreatedAtMs = Number(data?.pendingCreatedAtMs || 0);
+        if (!pendingSecret) return { outcome: 'no_pending' };
+        if (!pendingCreatedAtMs || (nowMs() - pendingCreatedAtMs) > PENDING_ENROLLMENT_TTL_MS) {
+          tx.set(ref, {
+            pendingSecret: admin.firestore.FieldValue.delete(),
+            pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true });
+          return { outcome: 'expired' };
         }
         const ok = verifyTOTP(code, pendingSecret);
         if (!ok) {
-          const err = new Error('Invalid verification code');
-          err.status = 400;
-          err.recordFailure = true;
-          err.data = data;
-          throw err;
+          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
+          const updates = {
+            failedAttempts,
+            lastFailedAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          };
+          if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            updates.failedAttempts = 0;
+            updates.lockoutUntilMs = nowMs() + LOCKOUT_MS;
+          }
+          tx.set(ref, updates, { merge: true });
+          return { outcome: 'invalid' };
         }
         backupCodes = generateBackupCodes(8, 8);
-        const backupCodeHashes = [];
-        for (const c of backupCodes) backupCodeHashes.push(hashBackupCode(c));
+        const backupCodeHashes = backupCodes.map((c) => hashBackupCode(c));
         tx.set(ref, {
           uid,
           enabled: true,
           secret: pendingSecret,
           pendingSecret: admin.firestore.FieldValue.delete(),
+          pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
           backupCodeHashes,
           failedAttempts: 0,
           lockoutUntilMs: 0,
           enrolledAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-      }).catch(async (e) => {
-        if (e?.recordFailure) {
-          try { await recordFailure(ref, e.data || {}); } catch {}
-        }
-        throw e;
+        return { outcome: 'ok' };
       });
 
-      // Claims update outside transaction.
+      if (outcome.outcome === 'already_enabled') return res.status(400).json({ error: 'MFA is already enabled' });
+      if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'no_pending') return res.status(400).json({ error: 'No MFA enrollment in progress' });
+      if (outcome.outcome === 'expired') return res.status(400).json({ error: 'MFA enrollment expired. Start setup again.' });
+      if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid verification code' });
+
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
-      // Clear legacy fields best-effort.
       try {
         await userDocRef(uid).set({
           mfaEnabled: admin.firestore.FieldValue.delete(),
@@ -395,31 +414,27 @@ function buildApp() {
       if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: 'Invalid code format' });
       const { ref } = await ensureSecretDoc(uid);
 
-      await db().runTransaction(async (tx) => {
+      const outcome = await db().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.exists ? (snap.data() || {}) : {};
-        ensureEnabled(data);
-        checkLockout(data);
+        if (!data.enabled || !data.secret) return { outcome: 'not_enabled' };
+        const until = Number(data?.lockoutUntilMs || 0);
+        if (until && until > nowMs()) return { outcome: 'locked_out' };
         const ok = verifyTOTP(code, asString(data.secret));
         if (!ok) {
-          const err = new Error('Invalid verification code');
-          err.status = 400;
-          err.recordFailure = true;
-          err.data = data;
-          throw err;
+          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
+          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
+          tx.set(ref, updates, { merge: true });
+          return { outcome: 'invalid' };
         }
-        tx.set(ref, {
-          failedAttempts: 0,
-          lockoutUntilMs: 0,
-          lastVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        }, { merge: true });
-      }).catch(async (e) => {
-        if (e?.recordFailure) {
-          try { await recordFailure(ref, e.data || {}); } catch {}
-        }
-        throw e;
+        tx.set(ref, { failedAttempts: 0, lockoutUntilMs: 0, lastVerifiedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        return { outcome: 'ok' };
       });
+
+      if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
+      if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid verification code' });
 
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
       res.json({ ok: true, verified: true });
@@ -436,19 +451,20 @@ function buildApp() {
       const { ref } = await ensureSecretDoc(uid);
 
       let remainingCount = 0;
-      await db().runTransaction(async (tx) => {
+      const outcome = await db().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.exists ? (snap.data() || {}) : {};
-        ensureEnabled(data);
-        checkLockout(data);
+        if (!data.enabled || !data.secret) return { outcome: 'not_enabled' };
+        const until = Number(data?.lockoutUntilMs || 0);
+        if (until && until > nowMs()) return { outcome: 'locked_out' };
         const hashes = Array.isArray(data.backupCodeHashes) ? data.backupCodeHashes : [];
         const redeemed = redeemBackupCode(code, hashes);
         if (!redeemed.ok) {
-          const err = new Error('Invalid backup code');
-          err.status = 400;
-          err.recordFailure = true;
-          err.data = data;
-          throw err;
+          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
+          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
+          tx.set(ref, updates, { merge: true });
+          return { outcome: 'invalid' };
         }
         remainingCount = redeemed.remainingCount;
         tx.set(ref, {
@@ -459,12 +475,12 @@ function buildApp() {
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           // Keep enabled true (#55). Do not touch secret.
         }, { merge: true });
-      }).catch(async (e) => {
-        if (e?.recordFailure) {
-          try { await recordFailure(ref, e.data || {}); } catch {}
-        }
-        throw e;
+        return { outcome: 'ok' };
       });
+
+      if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
+      if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'invalid') return res.status(401).json({ error: 'Invalid backup code' });
 
       await setUserMfaClaims(uid, { enabled: true, authTime: getAuthTime(req.user) });
       res.json({ ok: true, verified: true, mfaEnabled: true, remainingCount });
@@ -481,48 +497,48 @@ function buildApp() {
       if (!code) return res.status(400).json({ error: 'Code is required' });
       const { ref } = await ensureSecretDoc(uid);
 
-      await db().runTransaction(async (tx) => {
+      const outcome = await db().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.exists ? (snap.data() || {}) : {};
-        ensureEnabled(data);
-        checkLockout(data);
+        if (!data.enabled || !data.secret) return { outcome: 'not_enabled' };
+        const until = Number(data?.lockoutUntilMs || 0);
+        if (until && until > nowMs()) return { outcome: 'locked_out' };
 
         let ok = false;
-        let nextHashes = Array.isArray(data.backupCodeHashes) ? data.backupCodeHashes : [];
+        const nextHashes = Array.isArray(data.backupCodeHashes) ? data.backupCodeHashes : [];
         if (isTotp) {
           ok = verifyTOTP(code, asString(data.secret));
         } else {
           const redeemed = redeemBackupCode(code, nextHashes);
           ok = redeemed.ok;
-          // if disabling with backup code, consume it is unnecessary since disabling clears all, but harmless to validate.
         }
         if (!ok) {
-          const err = new Error(isTotp ? 'Invalid verification code' : 'Invalid backup code');
-          err.status = 400;
-          err.recordFailure = true;
-          err.data = data;
-          throw err;
+          const failedAttempts = Number(data?.failedAttempts || 0) + 1;
+          const updates = { failedAttempts, lastFailedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+          if (failedAttempts >= MAX_FAILED_ATTEMPTS) { updates.failedAttempts = 0; updates.lockoutUntilMs = nowMs() + LOCKOUT_MS; }
+          tx.set(ref, updates, { merge: true });
+          return { outcome: 'invalid', isTotp };
         }
 
         tx.set(ref, {
           enabled: false,
           secret: admin.firestore.FieldValue.delete(),
           pendingSecret: admin.firestore.FieldValue.delete(),
+          pendingCreatedAtMs: admin.firestore.FieldValue.delete(),
           backupCodeHashes: [],
           failedAttempts: 0,
           lockoutUntilMs: 0,
           disabledAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-      }).catch(async (e) => {
-        if (e?.recordFailure) {
-          try { await recordFailure(ref, e.data || {}); } catch {}
-        }
-        throw e;
+        return { outcome: 'ok' };
       });
 
+      if (outcome.outcome === 'not_enabled') return res.status(400).json({ error: 'MFA is not enabled' });
+      if (outcome.outcome === 'locked_out') return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+      if (outcome.outcome === 'invalid') return res.status(401).json({ error: outcome.isTotp ? 'Invalid verification code' : 'Invalid backup code' });
+
       await setUserMfaClaims(uid, { enabled: false, clearAll: true });
-      // Clear legacy fields best-effort.
       try {
         await userDocRef(uid).set({
           mfaEnabled: admin.firestore.FieldValue.delete(),

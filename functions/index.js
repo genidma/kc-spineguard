@@ -6,10 +6,18 @@ const { buildApp: buildMfaApp } = require("./mfa");
 const { getClientIp } = require("./clientIp");
 
 admin.initializeApp();
+
+const FUNCTION_OPTIONS = {
+  region: "us-central1",
+  memory: "256MiB",
+  timeoutSeconds: 15,
+  maxInstances: 3,
+};
+
 const app = express();
 
-// Trust proxy so express-rate-limit reads 'x-forwarded-for' (same as kc-rhythm)
-app.set("trust proxy", true);
+// Trust first proxy hop (Firebase/hosting) so req.ip is derived safely.
+app.set("trust proxy", 1);
 
 // Max 8 requests per 15 minutes per IP address
 const limiter = rateLimit({
@@ -51,15 +59,7 @@ app.post("*splat", async (req, res) => {
   }
 });
 
-exports.logUserIP = onRequest(app);
+exports.logUserIP = onRequest(FUNCTION_OPTIONS, app);
 
 const mfaApp = buildMfaApp();
-exports.mfaApi = onRequest(
-  {
-    region: "us-central1",
-    memory: "256MiB",
-    timeoutSeconds: 15,
-    maxInstances: 3,
-  },
-  mfaApp
-);
+exports.mfaApi = onRequest(FUNCTION_OPTIONS, mfaApp);
