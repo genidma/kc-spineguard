@@ -1029,7 +1029,7 @@ export function TrendsView() {
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                     <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11 }} />
-                    <Tooltip />
+                    <Tooltip cursor={false} />
                     {settings.goals.targetWeight ? (
                       <ReferenceLine
                         y={settings.goals.targetWeight}
