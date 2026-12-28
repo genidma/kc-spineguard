@@ -29,6 +29,7 @@ import {
   PAIN_QUALITIES,
   PAIN_TRIGGERS,
   POSTURE_AIDS,
+  POSTURE_POSITIONS,
 } from '../lib/logMeta';
 import { Chips, Field, Modal, Scale, TextInput, btnGhost, btnPrimary, inputCls } from './ui';
 
@@ -268,7 +269,7 @@ function LogForm({ type, existing, onClose, prefill }: LogEditorProps) {
         <>
           <Field label="Position">
             <Chips
-              options={['sitting', 'standing', 'lying', 'walking', 'driving', 'bending', 'lifting'].map((v) => ({ value: v, label: cap(v) }))}
+              options={POSTURE_POSITIONS}
               value={data.position}
               onChange={(v) => set({ position: v })}
             />
@@ -583,4 +584,3 @@ function BodyMap({ value, onChange }: { value: string[]; onChange: (v: string[])
 }
 
 const num = (v: string) => (v === '' ? undefined : Number(v));
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
