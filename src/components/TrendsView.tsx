@@ -52,6 +52,12 @@ import {
   type PainTimelinePoint,
 } from '../lib/pain';
 import {
+  buildPostureStats,
+  buildPostureTimeline,
+  type PosturePositionStat,
+  type PostureTimelinePoint,
+} from '../lib/posture';
+import {
   buildStretchDeltaTimeline,
   buildStretchStats,
   formatDeltaLabel,
@@ -190,6 +196,100 @@ function PainMgmtTimelineTooltip({
       )}
       {p.methods.length > 0 && (
         <div className="text-[11px] text-[#88909f] max-w-[200px]">{p.methods.join(', ')}</div>
+      )}
+    </div>
+  );
+}
+
+function PosturePositionTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: PosturePositionStat }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]?.payload;
+  if (!p) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{p.label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Checks</span>
+        <span className="tabular-nums font-bold">
+          {p.count}× ({p.sharePct}%)
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Good posture</span>
+        <span className="tabular-nums font-bold">{p.goodPct}%</span>
+      </div>
+      {p.durationCount > 0 && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Duration</span>
+          <span className="tabular-nums font-bold">
+            {p.totalMin}m (avg {p.avgMin}m)
+          </span>
+        </div>
+      )}
+      {p.avgPainDuring !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Avg pain during</span>
+          <span className="tabular-nums font-bold">{p.avgPainDuring}/10</span>
+        </div>
+      )}
+      {p.aids.length > 0 && (
+        <div className="text-[11px] text-[#88909f] max-w-[200px]">
+          Aids: {p.aids.map((a) => a.label).join(', ')}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PostureTimelineTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: PostureTimelinePoint }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]?.payload;
+  if (!p) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-[#e4e8f0] dark:border-gray-700 rounded-xl shadow-lg p-3 text-xs space-y-1">
+      <div className="font-black text-[#171c22] dark:text-white">{label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-[#88909f]">Checks</span>
+        <span className="tabular-nums font-bold">
+          {p.checks}
+          {p.durationCount > 0 ? ` (${p.totalMin}m)` : ''}
+        </span>
+      </div>
+      {p.goodPct !== null && (
+        <div className="flex items-center justify-between gap-4 text-cyan-700 dark:text-cyan-400 font-bold">
+          <span>Good posture</span>
+          <span className="tabular-nums">{p.goodPct}%</span>
+        </div>
+      )}
+      {p.avgPainDuring !== null && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#88909f]">Avg pain during</span>
+          <span className="tabular-nums font-bold">{p.avgPainDuring}/10</span>
+        </div>
+      )}
+      {p.positions.length > 0 && (
+        <div className="text-[11px] text-[#88909f] max-w-[200px]">
+          Positions: {p.positions.join(', ')}
+        </div>
+      )}
+      {p.aids.length > 0 && (
+        <div className="text-[11px] text-[#88909f] max-w-[200px]">
+          Aids: {p.aids.join(', ')}
+        </div>
       )}
     </div>
   );
@@ -506,6 +606,12 @@ export function TrendsView() {
   const painLocationTimeline = useMemo(
     () => buildPainLocationTimeline(windowLogs, days, settings.weekStart),
     [windowLogs, days, settings.weekStart],
+  );
+  const hasPosture = useMemo(() => windowLogs.some((l) => l.type === 'posture'), [windowLogs]);
+  const postureStats = useMemo(() => buildPostureStats(windowLogs), [windowLogs]);
+  const postureTimeline = useMemo(
+    () => buildPostureTimeline(windowLogs, dayKeys, days),
+    [windowLogs, dayKeys, days],
   );
   const hasStretch = useMemo(() => windowLogs.some((l) => l.type === 'stretch'), [windowLogs]);
   const hasPainMgmt = useMemo(() => windowLogs.some((l) => l.type === 'painMgmt'), [windowLogs]);
@@ -1324,6 +1430,182 @@ export function TrendsView() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {hasPosture && (
+            <div className={`${card} p-5 space-y-4`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#424753] dark:text-gray-300">
+                    Posture checks
+                  </h3>
+                  <p className="text-xs text-[#88909f] mt-0.5">
+                    Position, quality, duration, aids &amp; pain during
+                  </p>
+                </div>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 shrink-0">
+                  {days <= 3 ? 'Intraday' : 'Daily'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0891b2]">Checks</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">{postureStats.totalChecks}</div>
+                  <div className="text-[10px] font-semibold text-[#88909f] truncate">
+                    {postureStats.topPosition ? `Top: ${postureStats.topPosition.label}` : '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#059669]">Good posture</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">{postureStats.goodPct}%</div>
+                  <div className="text-[10px] font-semibold text-[#88909f] tabular-nums">
+                    {postureStats.goodCount}/{postureStats.totalChecks} checks
+                  </div>
+                </div>
+                <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7]">Duration</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {postureStats.durationCount > 0 ? `${postureStats.totalMin}m` : '-'}
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    {postureStats.avgMin !== null ? `avg ${postureStats.avgMin}m` : 'not logged'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 p-2.5 text-center">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#d97706]">Pain during</div>
+                  <div className="text-lg font-black tabular-nums mt-0.5">
+                    {postureStats.avgPainDuring !== null ? postureStats.avgPainDuring : '-'}
+                    <span className="text-xs font-bold text-[#88909f]">/10</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-[#88909f]">
+                    {postureStats.painCount > 0 ? `${postureStats.painCount} rated` : 'unrated'}
+                  </div>
+                </div>
+              </div>
+
+              {postureStats.positions.length > 0 && (
+                <div style={{ height: Math.max(120, postureStats.positions.length * 30 + 24) }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={postureStats.positions}
+                      layout="vertical"
+                      margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} horizontal={false} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <YAxis type="category" dataKey="label" width={92} tick={{ fontSize: 11 }} />
+                      <Tooltip content={<PosturePositionTooltip />} />
+                      <Bar dataKey="count" name="Checks" radius={[0, 6, 6, 0]} maxBarSize={20}>
+                        {postureStats.positions.map((p) => (
+                          <Cell key={p.position} fill={p.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                {postureStats.positions.map((p) => (
+                  <div
+                    key={p.position}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f0f4fc]/60 dark:bg-gray-800/50 border border-[#e4e8f0]/60 dark:border-gray-700/60 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
+                      <span className="font-bold text-slate-800 dark:text-slate-200">{p.label}</span>
+                      <span className="text-[#88909f] tabular-nums">
+                        {p.count}× ({p.sharePct}%)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums">
+                      <span>Good {p.goodPct}%</span>
+                      <span>{p.durationCount > 0 ? `${p.totalMin}m (avg ${p.avgMin}m)` : '— min'}</span>
+                      <span>Pain {p.avgPainDuring !== null ? `${p.avgPainDuring}/10` : '—'}</span>
+                    </div>
+                    {p.aids.length > 0 && (
+                      <div className="w-full text-[10px] text-[#88909f]">
+                        Aids: {p.aids.map((a) => `${a.label} (${a.count})`).join(', ')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2">
+                    Quality breakdown
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {postureStats.qualities.map((q) => (
+                      <span
+                        key={q.quality}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#f0f4fc]/70 dark:bg-gray-800 px-2.5 py-1 text-[11px] font-semibold text-[#424753] dark:text-gray-300 tabular-nums"
+                      >
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: q.color }} />
+                        {q.label}: {q.count} ({q.sharePct}%)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {postureStats.aids.length > 0 && (
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2">
+                      Aids used
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {postureStats.aids.map((a) => (
+                        <span
+                          key={a.aid}
+                          className="inline-flex items-center rounded-full bg-cyan-50/80 dark:bg-cyan-950/40 px-2.5 py-1 text-[11px] font-semibold text-cyan-800 dark:text-cyan-300 tabular-nums"
+                        >
+                          {a.label}: {a.count} ({a.sharePct}%)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[#e4e8f0] dark:border-gray-700">
+                <h4 className="text-xs font-black uppercase tracking-wider text-[#424753] dark:text-gray-300 mb-2">
+                  Posture timeline
+                </h4>
+                <div className="h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={postureTimeline}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                      <YAxis yAxisId="cnt" allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                      <YAxis yAxisId="good" orientation="right" domain={[0, 100]} tick={{ fontSize: 11 }} width={32} />
+                      <Tooltip content={<PostureTimelineTooltip />} />
+                      <Legend />
+                      <Bar
+                        yAxisId="cnt"
+                        dataKey="checks"
+                        name="Checks"
+                        fill="#0891b2"
+                        fillOpacity={0.45}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
+                      <Line
+                        yAxisId="good"
+                        type="monotone"
+                        dataKey="goodPct"
+                        name="Good posture (%)"
+                        stroke="#059669"
+                        strokeWidth={2.5}
+                        connectNulls
+                        dot={{ r: 3 }}
+                      />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
             </div>
           )}
 
