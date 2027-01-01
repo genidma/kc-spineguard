@@ -40,6 +40,10 @@
 | ✅ | **[#61](https://github.com/genidma/kc-spineguard/issues/61) (Completed)** | Dependabot alerts `#66` (`hono >= 4.13.26`) & `#67` (`uuid ^11.1.0`) — 0 audit vulns | ✅ **CLOSED (`v1.2.1` · PR `#67`, clean lockfile)** | `package.json`, `functions/package.json` |
 | ✅ | **#23 (Completed)** | Automate Cloud Functions deployment via GitHub Actions | ✅ **CLOSED (2026-12-20 22:58 EST)** | `.github/workflows/firebase-hosting-merge.yml` (`v1.2.0`) |
 | 🧹 | **Maintenance Chore** | Upgrade `firebase-functions` & `firebase-admin` major versions in `functions/` | 💡 Queued | `functions/package.json`, `functions/index.js` |
+| 🔕 | **[#82](https://github.com/genidma/kc-spineguard/issues/82)** | Add Firebase Cloud Messaging for background push reminders | 💡 Queued | `src/lib/reminders.ts`, `public/sw.js`, `ProfileView.tsx` |
+| 🐞 | **[#83](https://github.com/genidma/kc-spineguard/issues/83)** | Add client-side error tracking (Sentry) for production visibility | 💡 Queued | `main.tsx`/`App.tsx`, Sentry SDK |
+| 🎭 | **[#84](https://github.com/genidma/kc-spineguard/issues/84)** | Add Playwright E2E tests to GitHub Actions CI | 💡 Queued | `.github/workflows/`, `tests/` |
+| 🐛 | **[#85](https://github.com/genidma/kc-spineguard/issues/85)** | TOTP/MFA broken — `functions/node_modules` missing, `firebase-admin` cannot load | 🟢 **Ready to Investigate** | `functions/`, `npm ci --prefix functions` |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
 | 🔏 | **Commit Verification** | Configure SSH commit signing for verified badges (Key title in notes) | ✅ **COMPLETED (2026-11-14 17:18 EST)** | Cloud git config / GitHub keys (`1decf1b`) |
 | 🥇 | **[#7](https://github.com/genidma/kc-spineguard/issues/7) (Completed)** | Redesign cognition tracker & trends (memory metric & brain fog scale; incl. med-to-cognition overlay) | ✅ **CLOSED (2026-12-21 · PR `#38`)** | LogEditor, TrendsView (relates to #5) |
