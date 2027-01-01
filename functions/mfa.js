@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const admin = require('firebase-admin');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore, FieldValue: ModularFieldValue } = require('firebase-admin/firestore');
 const { getClientIp } = require('./clientIp');
 const {
   generateSecret,
@@ -51,10 +52,10 @@ function sendError(res, e, fallback = 'Request failed') {
   res.status(status).json({ error: message });
 }
 
-function buildApp(adminOverride = admin) {
-  const db = () => adminOverride.firestore();
-  const auth = () => adminOverride.auth();
-  const FieldValue = () => adminOverride.firestore.FieldValue;
+function buildApp(adminOverride = null) {
+  const db = () => (adminOverride ? adminOverride.firestore() : getFirestore());
+  const auth = () => (adminOverride ? adminOverride.auth() : getAuth());
+  const FieldValue = () => (adminOverride ? adminOverride.firestore.FieldValue : ModularFieldValue);
 
   function secretDocRef(uid) {
     return db().collection('user_mfa_secrets').doc(uid);
@@ -68,24 +69,20 @@ function buildApp(adminOverride = admin) {
     if (!header.startsWith('Bearer ')) {
       const err = new Error('Unauthorized');
       err.status = 401;
-      err.code = 'missing_bearer_token';
       throw err;
     }
     const idToken = header.slice('Bearer '.length).trim();
     if (!idToken) {
       const err = new Error('Unauthorized');
       err.status = 401;
-      err.code = 'empty_bearer_token';
       throw err;
     }
     try {
-      return await auth().verifyIdToken(idToken);
+      return await auth().verifyIdToken(idToken, true);
     } catch (e) {
-      const code = typeof e?.code === 'string' && e.code ? e.code : 'verify_failed';
-      console.warn('[mfa] verifyIdToken failed:', code, e?.message || '');
+      console.warn('[mfa] verifyIdToken failed:', e?.code || 'verify_failed', e?.message || '');
       const err = new Error('Unauthorized');
       err.status = 401;
-      err.code = code;
       throw err;
     }
   }
@@ -96,8 +93,7 @@ function buildApp(adminOverride = admin) {
         req.user = await getDecoded(req);
         next();
       } catch (e) {
-        const code = e?.code || 'unauthorized';
-        res.status(e.status || 401).json({ error: `Unauthorized (${code})`, code });
+        res.status(e.status || 401).json({ error: 'Unauthorized' });
       }
     };
   }

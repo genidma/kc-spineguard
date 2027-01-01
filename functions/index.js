@@ -1,11 +1,13 @@
 const { onRequest } = require("firebase-functions/v2/https");
-const admin = require("firebase-admin");
+const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const { buildApp: buildMfaApp } = require("./mfa");
 const { getClientIp } = require("./clientIp");
 
-admin.initializeApp();
+initializeApp();
 
 const FUNCTION_OPTIONS = {
   region: "us-central1",
@@ -39,17 +41,17 @@ app.post("*splat", async (req, res) => {
     }
 
     const idToken = authHeader.split("Bearer ")[1];
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const decodedToken = await getAuth().verifyIdToken(idToken);
     const uid = decodedToken.uid;
 
     const userIP = getClientIp(req) || req.ip || req.socket.remoteAddress;
     const userAgent = String(req.headers["user-agent"] || "").slice(0, 200);
 
     // Stored under the user so reads are a cheap, index-free subcollection query.
-    await admin.firestore().collection("users").doc(uid).collection("security_log").add({
+    await getFirestore().collection("users").doc(uid).collection("security_log").add({
       ipAddress: userIP,
       userAgent,
-      timestamp: admin.firestore.FieldValue.serverTimestamp(),
+      timestamp: FieldValue.serverTimestamp(),
     });
 
     res.status(200).send({ success: true, ipAddress: userIP });
