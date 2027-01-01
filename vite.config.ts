@@ -15,18 +15,22 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
-        // Mirrors the Firebase Hosting rewrite in firebase.json (same pattern as kc-rhythm).
-        '/api/log-ip': {
-          target: `http://127.0.0.1:5001/${projectId}/us-central1/logUserIP`,
-          changeOrigin: true,
-          rewrite: (p) => p.replace(/^\/api\/log-ip/, ''),
-        },
-        '/api/mfa': {
-          target: `http://127.0.0.1:5001/${projectId}/us-central1/mfaApi`,
-          changeOrigin: true,
-          rewrite: (p) => p.replace(/^\/api\/mfa/, ''),
-        },
-      },
+        // Only proxy to Firebase Functions emulator when VITE_USE_EMULATORS=true (npm run dev:emu).
+        // Otherwise requests go straight to Firebase Hosting (production Cloud Functions).
+        ...(env.VITE_USE_EMULATORS === 'true'
+          ? {
+              '/api/log-ip': {
+                target: `http://127.0.0.1:5001/${projectId}/us-central1/logUserIP`,
+                changeOrigin: true,
+                rewrite: (p) => p.replace(/^\/api\/log-ip/, ''),
+              },
+              '/api/mfa': {
+                target: `http://127.0.0.1:5001/${projectId}/us-central1/mfaApi`,
+                changeOrigin: true,
+                rewrite: (p) => p.replace(/^\/api\/mfa/, ''),
+              },
+            }
+          : {}),
       hmr: process.env.DISABLE_HMR !== 'true',
     },
     test: {
