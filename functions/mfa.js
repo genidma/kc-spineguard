@@ -79,7 +79,7 @@ function buildApp(adminOverride = admin) {
       throw err;
     }
     try {
-      return await auth().verifyIdToken(idToken, true);
+      return await auth().verifyIdToken(idToken);
     } catch (e) {
       const code = typeof e?.code === 'string' && e.code ? e.code : 'verify_failed';
       console.warn('[mfa] verifyIdToken failed:', code, e?.message || '');
