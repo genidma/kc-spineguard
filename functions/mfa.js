@@ -68,19 +68,24 @@ function buildApp(adminOverride = admin) {
     if (!header.startsWith('Bearer ')) {
       const err = new Error('Unauthorized');
       err.status = 401;
+      err.code = 'missing_bearer_token';
       throw err;
     }
     const idToken = header.slice('Bearer '.length).trim();
     if (!idToken) {
       const err = new Error('Unauthorized');
       err.status = 401;
+      err.code = 'empty_bearer_token';
       throw err;
     }
     try {
       return await auth().verifyIdToken(idToken, true);
     } catch (e) {
+      const code = typeof e?.code === 'string' && e.code ? e.code : 'verify_failed';
+      console.warn('[mfa] verifyIdToken failed:', code, e?.message || '');
       const err = new Error('Unauthorized');
       err.status = 401;
+      err.code = code;
       throw err;
     }
   }
@@ -91,7 +96,8 @@ function buildApp(adminOverride = admin) {
         req.user = await getDecoded(req);
         next();
       } catch (e) {
-        res.status(e.status || 401).json({ error: 'Unauthorized' });
+        const code = e?.code || 'unauthorized';
+        res.status(e.status || 401).json({ error: `Unauthorized (${code})`, code });
       }
     };
   }
