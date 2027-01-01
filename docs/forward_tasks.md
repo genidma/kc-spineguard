@@ -43,7 +43,7 @@
 | 🔕 | **[#82](https://github.com/genidma/kc-spineguard/issues/82)** | Add Firebase Cloud Messaging for background push reminders | 💡 Queued | `src/lib/reminders.ts`, `public/sw.js`, `ProfileView.tsx` |
 | 🐞 | **[#83](https://github.com/genidma/kc-spineguard/issues/83)** | Add client-side error tracking (Sentry) for production visibility | 💡 Queued | `main.tsx`/`App.tsx`, Sentry SDK |
 | 🎭 | **[#84](https://github.com/genidma/kc-spineguard/issues/84)** | Add Playwright E2E tests to GitHub Actions CI | 💡 Queued | `.github/workflows/`, `tests/` |
-| ✅ | **[#85](https://github.com/genidma/kc-spineguard/issues/85)** | TOTP/MFA broken — `functions/node_modules` missing, `firebase-admin` cannot load | ✅ **RESOLVED** | `functions/`, `npm ci --prefix functions` restored 209 packages, 13/13 tests pass |
+| 🐛 | **[#85](https://github.com/genidma/kc-spineguard/issues/85)** | TOTP/MFA broken — `functions/node_modules` missing, `firebase-admin` cannot load | 🟢 **Awaiting your verification** | `functions/`, `npm ci --prefix functions` restored 209 packages, 13/13 tests pass |
 | 🌿 | **#15 (Completed)** | Adopt dual-branch git workflow (`main-dev` staging -> `main` sync) | ✅ **COMPLETED (2026-11-14 17:43 EST)** | `main-dev` created & README updated |
 | 🔏 | **Commit Verification** | Configure SSH commit signing for verified badges (Key title in notes) | ✅ **COMPLETED (2026-11-14 17:18 EST)** | Cloud git config / GitHub keys (`1decf1b`) |
 | 🥇 | **[#7](https://github.com/genidma/kc-spineguard/issues/7) (Completed)** | Redesign cognition tracker & trends (memory metric & brain fog scale; incl. med-to-cognition overlay) | ✅ **CLOSED (2026-12-21 · PR `#38`)** | LogEditor, TrendsView (relates to #5) |
