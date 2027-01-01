@@ -224,6 +224,20 @@ function buildApp(adminOverride = admin) {
     next();
   });
 
+  // CORS preflight handling — must come before requireAuthMiddleware
+  // so OPTIONS requests don't require authentication.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin || '*';
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    next();
+  });
+
   app.use(requireAuthMiddleware());
 
   const limiter = rateLimit({
