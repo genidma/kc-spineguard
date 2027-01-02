@@ -66,7 +66,7 @@ import {
 import { PainBodyHeatmap } from './PainBodyHeatmap';
 import { Chips, Empty, PageHeader, SectionTitle, card, painColor } from './ui';
 
-type Range = 1 | 2 | 3 | 7 | 30 | 90 | 180;
+type Range = 1 | 2 | 3 | 7 | 30 | 45 | 90 | 180;
 
 function PainTooltip({
   active,
@@ -778,6 +778,7 @@ export function TrendsView() {
             { value: '3', label: '3d' },
             { value: '7', label: '7d' },
             { value: '30', label: '30d' },
+            { value: '45', label: '45d' },
             { value: '90', label: '90d' },
             { value: '180', label: '180d' },
           ]}
